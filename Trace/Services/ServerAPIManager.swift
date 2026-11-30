@@ -118,6 +118,8 @@ class ServerAPIManager {
     private var coordinatesEndpoint: String { "\(Self.baseURL)coordinates" }
     private let heartbeatIntervalSeconds: TimeInterval = 3.0
     private static let maxConcurrentUploads = 4
+    private static let pendingStatus = "pending"
+    private static let uploadedStatus = "uploaded"
 
     private let jsonEncoder: JSONEncoder = {
         let e = JSONEncoder()
@@ -163,6 +165,7 @@ class ServerAPIManager {
 
         Task {
             await deleteStaleEmptyFiles()
+            await deleteUploadedFilesBeforeToday()
             await refreshQueuedFilesCount()
             if isAutoUploadEnabled {
                 startAutoUploadTimer()
@@ -241,7 +244,9 @@ class ServerAPIManager {
         let endOfMinute = calendar.date(byAdding: .minute, value: 1, to: startOfMinute)!
 
         let request: NSFetchRequest<HourlyFile> = HourlyFile.fetchRequest()
-        request.predicate = NSPredicate(format: "startTime == %@", startOfMinute as NSDate)
+        request.predicate = NSPredicate(
+            format: "startTime == %@ AND uploadStatus != %@", startOfMinute as NSDate, Self.uploadedStatus
+        )
         request.fetchLimit = 1
 
         do {
@@ -259,8 +264,7 @@ class ServerAPIManager {
         hourlyFile.startTime = startOfMinute
         hourlyFile.endTime = endOfMinute
         hourlyFile.fileName = "trace_\(ISO8601DateFormatter().string(from: startOfMinute)).json"
-        // Required attribute in the Core Data model; its value is never read.
-        hourlyFile.uploadStatus = "pending"
+        hourlyFile.uploadStatus = Self.pendingStatus
 
         do {
             try context.save()
@@ -302,10 +306,10 @@ class ServerAPIManager {
     }
 
     private func queuedFilesPredicate() -> NSPredicate {
-        let hasPoints = NSPredicate(format: "points.@count > 0")
-        guard let current = currentHourlyFile else { return hasPoints }
+        let notUploaded = NSPredicate(format: "points.@count > 0 AND uploadStatus != %@", Self.uploadedStatus)
+        guard let current = currentHourlyFile else { return notUploaded }
         return NSCompoundPredicate(andPredicateWithSubpredicates: [
-            hasPoints,
+            notUploaded,
             NSPredicate(format: "self != %@", current.objectID),
         ])
     }
@@ -392,12 +396,15 @@ class ServerAPIManager {
                         continue
                     }
                     let file = filesToUpload[index]
-                    points.forEach(context.delete)
-                    try context.save()
-                    if file.points?.count == 0, file != currentHourlyFile {
-                        context.delete(file)
-                        try context.save()
+                    file.uploadStatus = Self.uploadedStatus
+                    if file == currentHourlyFile {
+                        currentHourlyFile = nil
                     }
+                    let unsent = (file.points as? Set<LocationPoint> ?? []).subtracting(points)
+                    if !unsent.isEmpty {
+                        requeue(unsent, from: file, in: context)
+                    }
+                    try context.save()
                     queuedFiles -= 1
                 }
             }
@@ -405,6 +412,7 @@ class ServerAPIManager {
             if !filesToUpload.isEmpty, failure == nil {
                 Self.logger.info("Successfully processed all files")
                 lastUploadAttempt = Date()
+                await deleteUploadedFilesBeforeToday()
             }
         } catch {
             Self.logger.error("Error during upload: \(String(describing: error.localizedDescription))")
@@ -413,6 +421,42 @@ class ServerAPIManager {
 
         await refreshQueuedFilesCount()
         if let failure { throw failure }
+    }
+
+    /// Points saved into a file while its upload was in flight weren't sent; move them to a
+    /// fresh pending file for the same minute so the next cycle uploads them.
+    private func requeue(_ points: Set<LocationPoint>, from file: HourlyFile, in context: NSManagedObjectContext) {
+        let pending = HourlyFile(context: context)
+        pending.startTime = file.startTime
+        pending.endTime = file.endTime
+        pending.fileName = file.fileName
+        pending.uploadStatus = Self.pendingStatus
+        points.forEach { $0.hourlyFile = pending }
+        Self.logger.info("Requeued \(points.count) points added during upload")
+    }
+
+    private func deleteUploadedFilesBeforeToday() async {
+        let context = PersistenceController.shared.newBackgroundContext()
+        let startOfToday = calendar.startOfDay(for: Date())
+        let uploadedStatus = Self.uploadedStatus
+
+        do {
+            let deletedCount = try await context.perform {
+                let request: NSFetchRequest<HourlyFile> = HourlyFile.fetchRequest()
+                request.predicate = NSPredicate(
+                    format: "uploadStatus == %@ AND startTime < %@", uploadedStatus, startOfToday as NSDate
+                )
+                let files = try context.fetch(request)
+                files.forEach(context.delete)
+                try context.save()
+                return files.count
+            }
+            if deletedCount > 0 {
+                Self.logger.info("Deleted \(deletedCount) uploaded minute files from before today")
+            }
+        } catch {
+            Self.logger.error("Error deleting uploaded minute files: \(error.localizedDescription)")
+        }
     }
 
     func uploadHealthBatch(_ payload: HealthBatchPayload) async throws {

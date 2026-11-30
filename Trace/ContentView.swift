@@ -123,6 +123,14 @@ struct MapView: UIViewRepresentable {
             + Int(lookbackDays * 10_000)
     }
     
+    private func todayPathSignature() -> Int {
+        var hasher = Hasher()
+        hasher.combine(todayPath.reduce(0) { $0 + $1.count })
+        hasher.combine(todayPath.last?.last?.latitude)
+        hasher.combine(todayPath.last?.last?.longitude)
+        return hasher.finalize()
+    }
+
     func makeUIView(context: Context) -> MKMapView {
         let mapView = MKMapView()
         mapView.delegate = context.coordinator
@@ -136,11 +144,10 @@ struct MapView: UIViewRepresentable {
         }
         view.userTrackingMode = isTrackingEnabled ? .follow : .none
         
-        // Ghost trail — today's local path (or server data after Refresh Map)
         // Managed independently so main path redraws don't wipe the ghost and vice-versa.
-        let todayPointCount = todayPath.reduce(0) { $0 + $1.count }
-        if context.coordinator.lastTodayPointCount != todayPointCount {
-            context.coordinator.lastTodayPointCount = todayPointCount
+        let todaySignature = todayPathSignature()
+        if context.coordinator.lastTodaySignature != todaySignature {
+            context.coordinator.lastTodaySignature = todaySignature
 
             // Faint base polylines
             view.overlays.filter { $0 is GhostPolyline }.forEach { view.removeOverlay($0) }
@@ -148,11 +155,10 @@ struct MapView: UIViewRepresentable {
                 view.addOverlay(GhostPolyline(coordinates: segment, count: segment.count), level: .aboveRoads)
             }
 
-            // Today highlight — remove previous and add fresh
-            view.overlays
-                .filter { $0 is GhostHighlightOverlay }
-                .forEach { view.removeOverlay($0) }
+            let previousHighlights = view.overlays.compactMap { $0 as? GhostHighlightOverlay }
+            previousHighlights.forEach { view.removeOverlay($0) }
             let todayHighlight = GhostHighlightOverlay(segments: todayPath)
+            todayHighlight.progress = previousHighlights.first?.progress ?? 0
             if !todayHighlight.flatPath.isEmpty {
                 view.addOverlay(todayHighlight, level: .aboveRoads)
                 context.coordinator.startHighlightAnimationIfNeeded()
@@ -191,7 +197,7 @@ struct MapView: UIViewRepresentable {
 
     class Coordinator: NSObject, MKMapViewDelegate {
         var lastCoordinatesHash: Int = 0
-        var lastTodayPointCount: Int = 0
+        var lastTodaySignature: Int = 0
         var isUserInteracting = false
         private var regionBinding: Binding<MKCoordinateRegion>
         private var trackingBinding: Binding<Bool>
@@ -313,29 +319,10 @@ struct ContentView: View {
         focusOnCurrentLocation()
     }
 
-    private func currentRegionBBox() -> MapBoundingBox {
-        let halfLat = region.span.latitudeDelta / 2
-        let halfLon = region.span.longitudeDelta / 2
-        return MapBoundingBox(
-            minLat: region.center.latitude - halfLat,
-            maxLat: region.center.latitude + halfLat,
-            minLon: region.center.longitude - halfLon,
-            maxLon: region.center.longitude + halfLon
-        )
-    }
-
     private func show(_ toast: Toast) {
         withAnimation {
             toasts.removeAll { $0.kind == toast.kind }
             toasts.append(toast)
-        }
-    }
-
-    private func refreshTodayPath() async {
-        do {
-            try await locationManager.refreshTodayPath()
-        } catch {
-            show(.refreshFailed(error))
         }
     }
 
@@ -345,10 +332,9 @@ struct ContentView: View {
             return
         }
         mapOverlay = .loading
-        let bbox = locationManager.regionModeEnabled ? currentRegionBBox() : nil
         Task {
             do {
-                mapOverlay = .shown(try await locationManager.fetchMapPaths(regionBBox: bbox))
+                mapOverlay = .shown(try await locationManager.fetchMapPaths())
             } catch {
                 mapOverlay = .hidden
                 show(.refreshFailed(error))
@@ -427,7 +413,7 @@ struct ContentView: View {
 
                 VStack {
                     HStack {
-                        StatsPanel(toasts: $toasts, isLoadingMap: mapOverlay.isLoading || locationManager.isLoadingTodayPath)
+                        StatsPanel(toasts: $toasts, isLoadingMap: mapOverlay.isLoading)
                         .background(Color.black.opacity(0.7))
                         .cornerRadius(10)
                         .fixedSize(horizontal: true, vertical: false)
@@ -528,7 +514,7 @@ struct ContentView: View {
             autoFocusOnStartupIfNeeded()
             OrientationLock.apply(orientationMask(for: selectedTab))
             Task { await HealthManager.shared.requestPermissionsAndLoad() }
-            Task { await refreshTodayPath() }
+            Task { await locationManager.loadTodayPath() }
         }
         .onChange(of: selectedTab) { _, tab in
             OrientationLock.apply(orientationMask(for: tab))
@@ -543,7 +529,7 @@ struct ContentView: View {
             OrientationLock.apply(orientationMask(for: selectedTab))
             Task {
                 async let health: Void = HealthManager.shared.refresh()
-                async let trail: Void = refreshTodayPath()
+                async let trail: Void = locationManager.loadTodayPath()
                 async let sync = HealthSyncManager.shared.syncNow()
                 _ = await (health, trail, sync)
             }

@@ -18,13 +18,15 @@ iOS suspends background apps aggressively. To keep the tracking pipeline alive, 
 
 ### Data Pipeline
 
-GPS points are written to CoreData locally and grouped into per-minute `HourlyFile` batches. Every 60 seconds (when auto-upload is enabled), completed batches are sent to the server's `/dump` endpoint as GeoJSON, up to 4 requests at a time. On success, the local point data is cleared. Failed uploads are retried on the next cycle.
+GPS points are written to CoreData locally and grouped into per-minute `HourlyFile` batches. Every 60 seconds (when auto-upload is enabled), completed batches are sent to the server's `/dump` endpoint as GeoJSON, up to 4 requests at a time. On success, the batch is marked uploaded but its points stay on the phone for the rest of the day, so the ghost trail can be drawn locally. Uploaded batches from before today are deleted at launch and after each successful upload cycle; batches that never uploaded are kept until they do. Failed uploads are retried on the next cycle.
 
 The map view pulls historical paths from the server's `/coordinates` endpoint and renders them as polylines. Lookback range is configurable.
 
 ### Ghost Trail
 
-When the app enters the foreground, it fetches today's path from the server's `/coordinates` endpoint (hours elapsed since midnight as the lookback window) and renders it as a ghost trail overlay on the map.
+The ghost trail is built on the phone from today's points in CoreData (local midnight onward, uploaded or not), with no server call. `TodayTrail` (`Trace/Models/TodayTrail.swift`) splits the points into segments at time and distance gaps, drops short segments, and simplifies each with Douglas-Peucker. It repeats the server's processing in incognita's `gps_trips_renderer.py`, constants included, so the trail matches Replay; change both together. The trail rebuilds on launch, on foreground, and at most every 30 seconds while new points arrive with the app open.
+
+After a reinstall the trail starts empty and fills from the next fix; it doesn't backfill from the server.
 
 The ghost trail renders as a semi-transparent orange polyline. On top of it, an animated highlight window (30 points, transparent → fully opaque) sweeps continuously along the path and loops, giving a visual sense of the day's movement sequence and direction.
 
@@ -106,8 +108,8 @@ The server watchdog alerts (via Telegram) when heartbeats stop. When you're deli
 
 The app is built around three singleton service classes, all using Swift's `@Observable` macro and running on `@MainActor`:
 
-- **`LocationManager`** — Owns the CoreMotion and CoreLocation pipelines. Manages the motion state machine, filters points by accuracy, writes `LocationPoint` records to CoreData on a background context, fetches today's ghost trail path from the server on foreground, and manages the Live Activity lifecycle.
-- **`ServerAPIManager`** — Owns the upload queue. Creates per-minute `HourlyFile` batches, manages the auto-upload timer, and sends heartbeats to the server.
+- **`LocationManager`** — Owns the CoreMotion and CoreLocation pipelines. Manages the motion state machine, filters points by accuracy, writes `LocationPoint` records to CoreData on a background context, builds today's ghost trail from local points, and manages the Live Activity lifecycle.
+- **`ServerAPIManager`** — Owns the upload queue. Creates per-minute `HourlyFile` batches, marks them uploaded and deletes uploaded batches from before today, manages the auto-upload timer, and sends heartbeats to the server.
 - **`HealthManager`** — Queries HealthKit for today's step count, calories, distance, and flights (foreground + 10-minute timer).
 - **`HealthSyncManager`** — Uploads raw HealthKit samples to `/ios-dump` on foreground, manual upload, and every 10 minutes; pulls `/health-data` after each scheduled run.
 - **`AudioManager`** — Loops the bundled `silence.caf` to hold the audio background mode.

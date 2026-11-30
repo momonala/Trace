@@ -4,13 +4,6 @@ import SwiftUI
 import CoreData
 import ActivityKit
 
-struct MapBoundingBox {
-    let minLat: Double
-    let maxLat: Double
-    let minLon: Double
-    let maxLon: Double
-}
-
 enum MotionType: String {
     case walking, running, cycling, automotive, stationary, unknown
 
@@ -53,6 +46,7 @@ class LocationManager: NSObject {
     static let shared = LocationManager()
     private static let logger = LoggerUtil(category: "LocationManager")
     private static let liveActivityMinUpdateInterval: TimeInterval = 3
+    private static let todayPathReloadInterval: TimeInterval = 30
 
     private let locationManager = CLLocationManager()
     private let motionManager = CMMotionActivityManager()
@@ -70,7 +64,7 @@ class LocationManager: NSObject {
     var error: Error?
     var lastHeartbeatTimestamp: Date? = nil
     var todayPath: [[CLLocationCoordinate2D]] = []
-    var isLoadingTodayPath = false
+    private var lastTodayPathLoad: Date?
 
     // Persisted settings — didSet writes to UserDefaults
     var minimumAccuracy: Double {
@@ -81,9 +75,6 @@ class LocationManager: NSObject {
     }
     var requiredMotionSeconds: Double {
         didSet { UserDefaults.standard.set(requiredMotionSeconds, forKey: "requiredMotionSeconds") }
-    }
-    var regionModeEnabled: Bool {
-        didSet { UserDefaults.standard.set(regionModeEnabled, forKey: "regionModeEnabled") }
     }
 
     private var trackingState = TrackingState.idle {
@@ -105,7 +96,6 @@ class LocationManager: NSObject {
         let savedMotionSeconds = UserDefaults.standard.double(forKey: "requiredMotionSeconds")
         requiredMotionSeconds = savedMotionSeconds != 0 ? savedMotionSeconds : 3.0
 
-        regionModeEnabled = UserDefaults.standard.bool(forKey: "regionModeEnabled")
 
         super.init()
 
@@ -141,30 +131,35 @@ class LocationManager: NSObject {
         )
     }
 
-    func refreshTodayPath() async throws {
-        guard !isLoadingTodayPath else { return }
-        isLoadingTodayPath = true
-        defer { isLoadingTodayPath = false }
-
-        let midnight = Calendar.current.startOfDay(for: Date())
-        let hoursSinceMidnight = max(1, Int(ceil(Date().timeIntervalSince(midnight) / 3600)))
-
-        var components = URLComponents(string: "\(fileManager.serverBaseURL)/coordinates")!
-        components.queryItems = [URLQueryItem(name: "lookback_hours", value: String(hoursSinceMidnight))]
-
-        let (data, response) = try await URLSession.shared.data(for: APITokenStore.authorizedRequest(components.url!))
-        let statusCode = (response as? HTTPURLResponse)?.statusCode ?? 502
-        guard (200...299).contains(statusCode) else {
-            throw NSError(domain: "com.trace", code: statusCode, userInfo: [NSLocalizedDescriptionKey: "Today trail failed: HTTP \(statusCode)"])
+    /// Rebuilds the ghost trail from today's points in Core Data, uploaded or not. No server call.
+    func loadTodayPath() async {
+        lastTodayPathLoad = Date()
+        let context = PersistenceController.shared.newBackgroundContext()
+        let startOfToday = Calendar.current.startOfDay(for: Date())
+        do {
+            let (segments, fixCount) = try await context.perform {
+                let request: NSFetchRequest<LocationPoint> = LocationPoint.fetchRequest()
+                request.predicate = NSPredicate(format: "timestamp >= %@", startOfToday as NSDate)
+                request.sortDescriptors = [NSSortDescriptor(keyPath: \LocationPoint.timestamp, ascending: true)]
+                let fixes = try context.fetch(request).compactMap { point in
+                    point.timestamp.map {
+                        TodayTrail.Fix(latitude: point.latitude, longitude: point.longitude, timestamp: $0)
+                    }
+                }
+                return (TodayTrail.segments(from: fixes), fixes.count)
+            }
+            todayPath = segments
+            Self.logger.info("Today path built from \(fixCount) local points into \(segments.count) segments")
+        } catch {
+            Self.logger.error("Failed to load today path: \(error.localizedDescription)")
         }
-        let payload = try JSONDecoder().decode(CoordinatesResponse.self, from: data)
-        guard payload.status == "success" else {
-            throw NSError(domain: "com.trace", code: 500, userInfo: [NSLocalizedDescriptionKey: "Today trail failed: \(payload.status)"])
-        }
-        todayPath = payload.paths.map { seg in
-            seg.map { CLLocationCoordinate2D(latitude: $0.latitude, longitude: $0.longitude) }
-        }
-        Self.logger.info("Today path loaded: \(payload.count) points")
+    }
+
+    private func reloadTodayPathIfDue() {
+        guard UIApplication.shared.applicationState == .active else { return }
+        let sinceLastLoad = Date().timeIntervalSince(lastTodayPathLoad ?? .distantPast)
+        guard sinceLastLoad >= Self.todayPathReloadInterval else { return }
+        Task { await loadTodayPath() }
     }
 
     @objc private func handleAppTermination() {
@@ -193,23 +188,11 @@ class LocationManager: NSObject {
         return Int(lookbackDays * 24)
     }
 
-    func fetchMapPaths(regionBBox: MapBoundingBox? = nil) async throws -> [[MapCoordinate]] {
-        let queryItems: [URLQueryItem]
-        if let bbox = regionBBox {
-            queryItems = [
-                URLQueryItem(name: "min_lat", value: String(bbox.minLat)),
-                URLQueryItem(name: "max_lat", value: String(bbox.maxLat)),
-                URLQueryItem(name: "min_lon", value: String(bbox.minLon)),
-                URLQueryItem(name: "max_lon", value: String(bbox.maxLon)),
-            ]
-        } else {
-            queryItems = [URLQueryItem(name: "lookback_hours", value: String(lookbackHours()))]
-        }
-
+    func fetchMapPaths() async throws -> [[MapCoordinate]] {
         guard var components = URLComponents(string: "\(fileManager.serverBaseURL)/coordinates") else {
             throw URLError(.badURL)
         }
-        components.queryItems = queryItems
+        components.queryItems = [URLQueryItem(name: "lookback_hours", value: String(lookbackHours()))]
         guard let url = components.url else { throw URLError(.badURL) }
 
         do {
@@ -222,11 +205,8 @@ class LocationManager: NSObject {
             guard payload.status == "success" else {
                 throw NSError(domain: "com.trace", code: 6, userInfo: [NSLocalizedDescriptionKey: "Server returned error status"])
             }
-            let modeDescription = regionBBox != nil
-                ? "region"
-                : "lookback: \(payload.lookbackHours.map { "\($0)h" } ?? "?")"
             Self.logger.info(
-                "Loaded \(payload.count) points across \(payload.paths.count) paths from API (\(modeDescription))"
+                "Loaded \(payload.count) points across \(payload.paths.count) paths from API (lookback: \(payload.lookbackHours.map { "\($0)h" } ?? "?"))"
             )
             return payload.paths
         } catch {
@@ -448,6 +428,7 @@ extension LocationManager: @preconcurrency CLLocationManagerDelegate {
                     try bgContext.save()
                 }
                 await fileManager.pointAdded()
+                reloadTodayPathIfDue()
             } catch {
                 Self.logger.error("Error saving location: \(String(describing: error))")
             }
