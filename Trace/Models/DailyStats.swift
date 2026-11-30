@@ -443,7 +443,7 @@ enum StatTrace: Identifiable, Hashable {
 
 struct StatsChartPoint: Identifiable {
     let date: String
-    let displayDate: String
+    let day: Date
     let value: Double
 
     var id: String { date }

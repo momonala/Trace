@@ -61,6 +61,13 @@ enum StatsFormatting {
         return display.string(from: date)
     }
 
+    static func longDate(_ isoDate: String) -> String {
+        guard let date = parseDate(isoDate) else { return isoDate }
+        let display = DateFormatter()
+        display.dateFormat = "EEEE, MMM d"
+        return display.string(from: date)
+    }
+
     static func parseDate(_ isoDate: String) -> Date? {
         let parser = DateFormatter()
         parser.dateFormat = "yyyy-MM-dd"

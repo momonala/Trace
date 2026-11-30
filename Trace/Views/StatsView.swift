@@ -1,86 +1,96 @@
 import Charts
 import SwiftUI
 
-private enum LookbackPreset: Int, CaseIterable, Identifiable {
-    case seven = 7
-    case fourteen = 14
-    case thirty = 30
-    case ninety = 90
-
-    var id: Int { rawValue }
-
-    var label: String {
-        "\(rawValue) days"
-    }
-}
-
 struct StatsView: View {
     @Environment(\.scenePhase) private var scenePhase
     @State private var apiManager = ServerAPIManager.shared
     @State private var lookbackDays = 7
     @State private var selectedTrace = StatTrace.defaultTrace
     @State private var load = StatsLoad.loading
-    @State private var showCustomLookbackSheet = false
+    @State private var pinchDays: Int?
     @State private var selectedRowID: String?
     @State private var wasInBackground = false
     @State private var sortColumn: StatsTableColumn?
     @State private var sortAscending = false
 
     private var dailyStats: [DailyStats] {
-        guard case .loaded(let rows) = load else { return [] }
+        guard case .loaded(_, let rows) = load else { return [] }
         return rows
+    }
+
+    private var isFetchingNewRange: Bool {
+        guard case .loaded(let days, _) = load else { return false }
+        return days != lookbackDays
+    }
+
+    private var displayDays: Int {
+        pinchDays ?? lookbackDays
+    }
+
+    private var visibleStats: [DailyStats] {
+        Array(dailyStats.suffix(displayDays))
     }
 
     private var displayedStats: [DailyStats] {
         guard let sortColumn else {
-            return Array(dailyStats.reversed())
+            return Array(visibleStats.reversed())
         }
-        return dailyStats.sorted { lhs, rhs in
+        return visibleStats.sorted { lhs, rhs in
             let ordered = sortColumn.sortKey(from: lhs) < sortColumn.sortKey(from: rhs)
             return sortAscending ? ordered : !ordered
         }
     }
 
     private var cumulativeTotals: DailyStatsCumulative {
-        DailyStatsCumulative.from(rows: dailyStats)
+        DailyStatsCumulative.from(rows: visibleStats)
     }
 
-    private var chartPoints: [StatsChartPoint] {
-        dailyStats.compactMap { row in
-            guard let value = selectedTrace.value(from: row) else { return nil }
-            return StatsChartPoint(
-                date: row.date,
-                displayDate: StatsFormatting.shortDate(row.date),
-                value: value
-            )
+    private var traceScrollPosition: Binding<StatTrace?> {
+        Binding(
+            get: { selectedTrace },
+            set: { if let trace = $0 { selectedTrace = trace } }
+        )
+    }
+
+    private var isDaySheetPresented: Binding<Bool> {
+        Binding(
+            get: { selectedRowID != nil },
+            set: { if !$0 { selectedRowID = nil } }
+        )
+    }
+
+    private func chartPoints(for trace: StatTrace) -> [StatsChartPoint] {
+        visibleStats.compactMap { row in
+            guard let value = trace.value(from: row) else { return nil }
+            guard let day = StatsFormatting.parseDate(row.date) else { return nil }
+            return StatsChartPoint(date: row.date, day: day, value: value)
         }
     }
 
-    private var chartXAxisLabels: [String] {
-        let points = chartPoints
+    private func chartXAxisLabels(for points: [StatsChartPoint]) -> [Date] {
         guard points.count > 1 else {
-            return points.map(\.displayDate)
+            return points.map(\.day)
         }
 
         let desiredCount = points.count <= 8 ? points.count : 6
         guard points.count > desiredCount else {
-            return points.map(\.displayDate)
+            return points.map(\.day)
         }
 
         let lastIndex = points.count - 1
         let step = Double(lastIndex) / Double(desiredCount - 1)
-        var labels: [String] = []
+        var labels: [Date] = []
         var previousIndex = -1
 
         for tick in 0..<desiredCount {
             let index = min(lastIndex, Int((Double(tick) * step).rounded()))
             guard index != previousIndex else { continue }
-            labels.append(points[index].displayDate)
+            labels.append(points[index].day)
             previousIndex = index
         }
 
-        if labels.last != points[lastIndex].displayDate {
-            labels.append(points[lastIndex].displayDate)
+        if labels.last != points[lastIndex].day {
+            labels.append(points[lastIndex].day)
         }
 
         return labels
@@ -101,21 +111,16 @@ struct StatsView: View {
             .foregroundStyle(TraceStyle.primaryText)
             .navigationTitle("Stats")
             .toolbar {
-                ToolbarItem(placement: .topBarTrailing) { lookbackMenu }
-                ToolbarSpacer(.fixed, placement: .topBarTrailing)
                 ToolbarItem(placement: .topBarTrailing) { traceMenu }
             }
             .refreshable {
                 await loadStats()
             }
-            .sheet(isPresented: $showCustomLookbackSheet) {
-                CustomLookbackSheet(days: $lookbackDays)
+            .sheet(isPresented: isDaySheetPresented) {
+                DayStatsSheet(days: visibleStats, selectedID: $selectedRowID)
             }
             .task(id: lookbackDays) {
                 await loadStats()
-            }
-            .onChange(of: lookbackDays) { _, _ in
-                load = .loading
             }
             .onChange(of: scenePhase) { _, phase in
                 if phase == .background {
@@ -127,22 +132,6 @@ struct StatsView: View {
             }
         }
         .environment(\.colorScheme, .dark)
-    }
-
-    private var lookbackMenu: some View {
-        Menu {
-            Picker("Range", selection: $lookbackDays) {
-                ForEach(LookbackPreset.allCases) { preset in
-                    Text(preset.label).tag(preset.rawValue)
-                }
-            }
-            Button("Custom…", systemImage: "slider.horizontal.3") {
-                showCustomLookbackSheet = true
-            }
-        } label: {
-            Label("\(lookbackDays)d", systemImage: "calendar")
-                .labelStyle(.titleAndIcon)
-        }
     }
 
     private var traceMenu: some View {
@@ -158,75 +147,121 @@ struct StatsView: View {
         }
     }
 
-    @ViewBuilder
     private var chartSection: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            sectionHeader(
-                selectedTrace.label,
-                subtitle: "Last \(lookbackDays) days"
-            )
-
-            if case .loading = load {
-                HStack {
-                    Spacer()
-                    ProgressView()
-                        .progressViewStyle(CircularProgressViewStyle(tint: TraceStyle.primaryText))
-                    Spacer()
+        ScrollView(.horizontal) {
+            LazyHStack(spacing: 0) {
+                ForEach(StatTrace.allTraces) { trace in
+                    chartPage(for: trace)
+                        .padding(12)
+                        .containerRelativeFrame(.horizontal)
+                        .id(trace)
                 }
-                .frame(height: 188)
-            } else if case .failed(let message) = load {
-                chartMessage(message, color: TraceStyle.accent)
-            } else if chartPoints.isEmpty {
-                chartMessage("No data for this range.", color: TraceStyle.secondaryText)
-            } else {
-                Chart(chartPoints) { point in
-                    if selectedTrace.usesLineMark {
-                        LineMark(
-                            x: .value("Date", point.displayDate),
-                            y: .value(selectedTrace.label, point.value)
-                        )
-                        .foregroundStyle(TraceStyle.accent)
-                        .lineStyle(StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round))
-                        PointMark(
-                            x: .value("Date", point.displayDate),
-                            y: .value(selectedTrace.label, point.value)
-                        )
-                        .foregroundStyle(TraceStyle.accent)
-                        .symbolSize(18)
-                    } else {
-                        BarMark(
-                            x: .value("Date", point.displayDate),
-                            y: .value(selectedTrace.label, point.value)
-                        )
-                        .foregroundStyle(TraceStyle.accent.gradient)
-                        .cornerRadius(3)
-                    }
-                }
-                .chartXAxis {
-                    AxisMarks(values: chartXAxisLabels) { _ in
-                        AxisValueLabel()
-                            .font(.caption2)
-                            .foregroundStyle(TraceStyle.secondaryText)
-                    }
-                }
-                .chartYAxis {
-                    AxisMarks(values: .automatic(desiredCount: 4)) { _ in
-                        AxisGridLine()
-                            .foregroundStyle(TraceStyle.separator)
-                        AxisValueLabel()
-                            .font(.caption2)
-                            .foregroundStyle(TraceStyle.secondaryText)
-                    }
-                }
-                .chartPlotStyle { plotArea in
-                    plotArea
-                        .background(Color.white.opacity(0.025))
-                        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-                }
-                .frame(height: 188)
             }
+            .scrollTargetLayout()
         }
-        .statsCard()
+        .scrollTargetBehavior(.paging)
+        .scrollPosition(id: traceScrollPosition)
+        .scrollIndicators(.hidden)
+        .simultaneousGesture(lookbackPinch)
+        .statsCard(padding: 0)
+    }
+
+    private var lookbackPinch: some Gesture {
+        MagnifyGesture()
+            .onChanged { value in
+                let days = (Double(lookbackDays) / value.magnification).rounded()
+                pinchDays = Int(min(max(days, 1), 366))
+            }
+            .onEnded { _ in
+                if let pinchDays {
+                    lookbackDays = pinchDays
+                }
+                pinchDays = nil
+            }
+    }
+
+    private func chartPage(for trace: StatTrace) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .top) {
+                sectionHeader(
+                    trace.label,
+                    subtitle: "Last \(displayDays) days"
+                )
+                Spacer()
+                if isFetchingNewRange {
+                    ProgressView()
+                        .controlSize(.small)
+                        .tint(TraceStyle.secondaryText)
+                }
+            }
+            chartBody(for: trace)
+        }
+    }
+
+    @ViewBuilder
+    private func chartBody(for trace: StatTrace) -> some View {
+        let points = chartPoints(for: trace)
+
+        if case .loading = load {
+            HStack {
+                Spacer()
+                ProgressView()
+                    .progressViewStyle(CircularProgressViewStyle(tint: TraceStyle.primaryText))
+                Spacer()
+            }
+            .frame(height: 188)
+        } else if case .failed(let message) = load {
+            chartMessage(message, color: TraceStyle.accent)
+        } else if points.isEmpty {
+            chartMessage("No data for this range.", color: TraceStyle.secondaryText)
+        } else {
+            Chart(points) { point in
+                if trace.usesLineMark {
+                    LineMark(
+                        x: .value("Date", point.day, unit: .day),
+                        y: .value(trace.label, point.value)
+                    )
+                    .foregroundStyle(TraceStyle.accent)
+                    .lineStyle(StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round))
+                    PointMark(
+                        x: .value("Date", point.day, unit: .day),
+                        y: .value(trace.label, point.value)
+                    )
+                    .foregroundStyle(TraceStyle.accent)
+                    .symbolSize(point.date == selectedRowID ? 70 : 18)
+                } else {
+                    BarMark(
+                        x: .value("Date", point.day, unit: .day),
+                        y: .value(trace.label, point.value)
+                    )
+                    .foregroundStyle(TraceStyle.accent.gradient)
+                    .cornerRadius(3)
+                    .opacity(selectedRowID == nil || point.date == selectedRowID ? 1 : 0.3)
+                }
+            }
+            .chartXAxis {
+                AxisMarks(values: chartXAxisLabels(for: points)) { _ in
+                    AxisValueLabel(format: .dateTime.month(.abbreviated).day(), centered: true)
+                        .font(.caption2)
+                        .foregroundStyle(TraceStyle.secondaryText)
+                }
+            }
+            .chartYAxis {
+                AxisMarks(values: .automatic(desiredCount: 4)) { _ in
+                    AxisGridLine()
+                        .foregroundStyle(TraceStyle.separator)
+                    AxisValueLabel()
+                        .font(.caption2)
+                        .foregroundStyle(TraceStyle.secondaryText)
+                }
+            }
+            .chartPlotStyle { plotArea in
+                plotArea
+                    .background(Color.white.opacity(0.025))
+                    .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+            }
+            .frame(height: 188)
+        }
     }
 
     @ViewBuilder
@@ -237,7 +272,7 @@ struct StatsView: View {
             if case .loading = load {
                 ProgressView()
                     .progressViewStyle(CircularProgressViewStyle(tint: TraceStyle.primaryText))
-            } else if dailyStats.isEmpty {
+            } else if visibleStats.isEmpty {
                 Text("No rows to show.")
                     .font(.caption)
                     .foregroundColor(TraceStyle.secondaryText)
@@ -366,7 +401,7 @@ struct StatsView: View {
         .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
         .contentShape(Rectangle())
         .onTapGesture {
-            selectedRowID = isSelected ? nil : row.id
+            selectedRowID = row.id
         }
     }
 
@@ -445,7 +480,7 @@ struct StatsView: View {
         let days = lookbackDays
         let result: StatsLoad
         do {
-            result = .loaded(try await apiManager.fetchDailyStats(days: days))
+            result = .loaded(days: days, rows: try await apiManager.fetchDailyStats(days: days))
         } catch {
             result = .failed(error.localizedDescription)
         }
@@ -456,54 +491,8 @@ struct StatsView: View {
 
 private enum StatsLoad {
     case loading
-    case loaded([DailyStats])
+    case loaded(days: Int, rows: [DailyStats])
     case failed(String)
-}
-
-private struct CustomLookbackSheet: View {
-    @Binding var days: Int
-
-    @Environment(\.dismiss) private var dismiss
-    @State private var input: String
-    @FocusState private var isFocused: Bool
-
-    init(days: Binding<Int>) {
-        _days = days
-        _input = State(initialValue: "\(days.wrappedValue)")
-    }
-
-    private var parsedDays: Int? {
-        guard let value = Int(input.trimmingCharacters(in: .whitespacesAndNewlines)),
-              (1...366).contains(value) else { return nil }
-        return value
-    }
-
-    var body: some View {
-        NavigationStack {
-            Form {
-                TextField("Days (1–366)", text: $input)
-                    .keyboardType(.numberPad)
-                    .focused($isFocused)
-            }
-            .navigationTitle("Custom Range")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Apply") {
-                        guard let parsedDays else { return }
-                        days = parsedDays
-                        dismiss()
-                    }
-                    .disabled(parsedDays == nil)
-                }
-            }
-            .onAppear {
-                isFocused = true
-            }
-        }
-        .presentationDetents([.height(180)])
-        .presentationDragIndicator(.visible)
-    }
 }
 
 private extension View {

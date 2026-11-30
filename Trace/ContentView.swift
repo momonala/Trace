@@ -618,16 +618,9 @@ private struct MotionStatsOverlay: View {
         StatsFormatting.speedKmh(metersPerSecond)
     }
 
-    private var sortedMotionTypes: [(String, MotionStats.MotionTypeBreakdown)] {
+    private var sortedMotionTypes: [(type: String, breakdown: MotionStats.MotionTypeBreakdown)] {
         guard let stats else { return [] }
-        return stats.motionType
-            .filter { $0.value.distanceKm > 0 || $0.value.timeSeconds > 0 }
-            .sorted { lhs, rhs in
-                if lhs.value.timeSeconds != rhs.value.timeSeconds {
-                    return lhs.value.timeSeconds > rhs.value.timeSeconds
-                }
-                return MotionTypeDisplay.sortIndex(for: lhs.key) < MotionTypeDisplay.sortIndex(for: rhs.key)
-            }
+        return MotionTypeDisplay.activeBreakdowns(stats.motionType)
     }
 
     /// Six labelled metrics. Portrait fits two per row; landscape has the width for three, which

@@ -37,6 +37,20 @@ enum MotionTypeDisplay {
         knownTypes.firstIndex(of: normalize(raw)) ?? knownTypes.count
     }
 
+    static func activeBreakdowns(
+        _ motionType: [String: MotionStats.MotionTypeBreakdown]
+    ) -> [(type: String, breakdown: MotionStats.MotionTypeBreakdown)] {
+        motionType
+            .filter { $0.value.distanceKm > 0 || $0.value.timeSeconds > 0 }
+            .sorted { lhs, rhs in
+                if lhs.value.timeSeconds != rhs.value.timeSeconds {
+                    return lhs.value.timeSeconds > rhs.value.timeSeconds
+                }
+                return sortIndex(for: lhs.key) < sortIndex(for: rhs.key)
+            }
+            .map { (type: $0.key, breakdown: $0.value) }
+    }
+
     static func color(for raw: String) -> Color {
         switch normalize(raw) {
         case "walking":    return Color(red: 0.45, green: 0.85, blue: 0.58)
