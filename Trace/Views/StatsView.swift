@@ -272,8 +272,8 @@ struct StatsView: View {
             sectionHeader("Daily breakdown")
 
             if case .loading = load {
-                ProgressView()
-                    .progressViewStyle(CircularProgressViewStyle(tint: TraceStyle.primaryText))
+                placeholderTable
+                    .transition(.blurReplace)
             } else if visibleStats.isEmpty {
                 Text("No rows to show.")
                     .font(.caption)
@@ -293,9 +293,41 @@ struct StatsView: View {
                     }
                     .padding(.vertical, 4)
                 }
+                .transition(.blurReplace)
             }
         }
+        .animation(Motion.slow, value: isLoading)
         .statsCard()
+    }
+
+    private var isLoading: Bool {
+        guard case .loading = load else { return false }
+        return true
+    }
+
+    private var placeholderTable: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            tableHeader
+            ForEach(0..<7, id: \.self) { _ in
+                HStack(spacing: 8) {
+                    ForEach(StatsTableColumn.allColumns) { column in
+                        Text("00.0")
+                            .font(.caption)
+                            .frame(minWidth: column.width, alignment: .leading)
+                    }
+                }
+                .padding(.vertical, 6)
+                .padding(.horizontal, 6)
+                .redacted(reason: .placeholder)
+                Divider()
+                    .background(TraceStyle.separator)
+            }
+        }
+        .padding(.vertical, 4)
+        .fixedSize(horizontal: true, vertical: false)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .clipped()
+        .allowsHitTesting(false)
     }
 
     private func sectionHeader(
