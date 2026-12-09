@@ -175,6 +175,7 @@ private struct LiveActivityText: View {
             .foregroundColor(color)
             .kerning(-0.5)
             .lineLimit(1)
+            .contentTransition(.numericText())
     }
 }
 
