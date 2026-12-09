@@ -391,7 +391,9 @@ struct ContentView: View {
 
     private func showMotionStats() {
         motionStatsTask?.cancel()
-        motionStatsLoad = .loading
+        withAnimation(Motion.fast) {
+            motionStatsLoad = .loading
+        }
         motionStatsTask = Task {
             let result: MotionStatsLoad
             do {
@@ -400,13 +402,17 @@ struct ContentView: View {
                 result = .failed(error.localizedDescription)
             }
             guard !Task.isCancelled else { return }
-            motionStatsLoad = result
+            withAnimation(Motion.fast) {
+                motionStatsLoad = result
+            }
         }
     }
 
     private func dismissMotionStats() {
         motionStatsTask?.cancel()
-        motionStatsLoad = nil
+        withAnimation(Motion.quick) {
+            motionStatsLoad = nil
+        }
     }
 
     var body: some View {
@@ -490,6 +496,8 @@ struct ContentView: View {
 
                 if let motionStatsLoad {
                     MotionStatsOverlay(load: motionStatsLoad, onDismiss: dismissMotionStats)
+                        .transition(.opacity)
+                        .zIndex(1)
                 }
             }
             .sensoryFeedback(.success, trigger: uploadSuccesses)
@@ -615,6 +623,8 @@ private struct SnoozeSheet: View {
 
 private struct MotionStatsOverlay: View {
     @Environment(\.verticalSizeClass) private var verticalSizeClass
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var hasAppeared = false
     let load: MotionStatsLoad
     let onDismiss: () -> Void
 
@@ -666,6 +676,7 @@ private struct MotionStatsOverlay: View {
                 // off a landscape screen.
                 ScrollView {
                     card
+                        .scaleEffect(hasAppeared || reduceMotion ? 1 : 0.96)
                         .frame(maxWidth: isLandscape ? 560 : 360)
                         .padding(24)
                         .frame(maxWidth: .infinity, minHeight: geometry.size.height, alignment: .center)
@@ -674,6 +685,11 @@ private struct MotionStatsOverlay: View {
             }
             .contentShape(Rectangle())
             .onTapGesture(perform: onDismiss)
+        }
+        .onAppear {
+            withAnimation(Motion.fast) {
+                hasAppeared = true
+            }
         }
     }
 
