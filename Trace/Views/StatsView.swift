@@ -261,6 +261,7 @@ struct StatsView: View {
                     .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
             }
             .frame(height: 188)
+            .animation(Motion.fast, value: selectedRowID)
         }
     }
 
