@@ -18,6 +18,11 @@ struct StatsView: View {
         return rows
     }
 
+    private var loadedDays: Int? {
+        guard case .loaded(let days, _) = load else { return nil }
+        return days
+    }
+
     private var isFetchingNewRange: Bool {
         guard case .loaded(let days, _) = load else { return false }
         return days != lookbackDays
@@ -263,6 +268,7 @@ struct StatsView: View {
             }
             .frame(height: 188)
             .animation(Motion.fast, value: selectedRowID)
+            .animation(Motion.fast, value: loadedDays)
         }
     }
 
