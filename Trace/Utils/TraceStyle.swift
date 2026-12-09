@@ -37,3 +37,10 @@ enum TraceStyle {
     static var trackTravelled: UIColor = UIColor(red: 1, green: 0.44, blue: 0, alpha: 0.85)
     static var trackTravelledWidth: CGFloat = 3
 }
+
+enum Motion {
+    static let quick = Animation.smooth(duration: 0.15)
+    static let fast = Animation.smooth(duration: 0.25)
+    static let medium = Animation.smooth(duration: 0.35)
+    static let slow = Animation.smooth(duration: 0.4)
+}

@@ -320,7 +320,7 @@ struct ContentView: View {
     }
 
     private func show(_ toast: Toast) {
-        withAnimation {
+        withAnimation(Motion.fast) {
             toasts.removeAll { $0.kind == toast.kind }
             toasts.append(toast)
         }
@@ -969,7 +969,7 @@ struct StatsPanel: View {
                     .task(id: toast.id) {
                         try? await Task.sleep(for: .seconds(3))
                         guard !Task.isCancelled else { return }
-                        withAnimation(.easeOut(duration: 0.3)) {
+                        withAnimation(Motion.medium) {
                             toasts.removeAll { $0.id == toast.id }
                         }
                     }
