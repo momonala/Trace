@@ -846,7 +846,8 @@ struct StatsPanel: View {
                 title: "Coordinates (m)",
                 value: formatCoordinates(location),
                 showTrackingStatus: true,
-                isTracking: locationManager.isTracking
+                isTracking: locationManager.isTracking,
+                rollsDigits: false
             )
         }
     }
@@ -1126,6 +1127,7 @@ struct StatsRow: View {
     let value: String
     var showTrackingStatus: Bool = false
     var isTracking: Bool = false
+    var rollsDigits: Bool = true
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
@@ -1135,7 +1137,10 @@ struct StatsRow: View {
             HStack(spacing: 4) {
                 Text(value)
                     .font(.callout)
+                    .monospacedDigit()
                     .lineLimit(1)
+                    .contentTransition(rollsDigits ? .numericText() : .identity)
+                    .animation(rollsDigits ? Motion.fast : nil, value: value)
                 if showTrackingStatus {
                     Image(systemName: isTracking ? "checkmark.circle.fill" : "xmark.circle.fill")
                         .foregroundColor(isTracking ? .green : .red)
