@@ -454,6 +454,7 @@ struct ContentView: View {
                                 MapFloatingButton(isBusy: mapOverlay.isLoading) {
                                     Image(systemName: mapOverlay.isShown ? "xmark" : "arrow.clockwise")
                                         .foregroundColor(.white)
+                                        .contentTransition(.symbolEffect(.replace))
                                 }
                             }
                             .allowsHitTesting(!mapOverlay.isLoading)
@@ -760,12 +761,15 @@ private struct MapFloatingButton<Content: View>: View {
                 ProgressView()
                     .controlSize(.small)
                     .tint(.white)
+                    .transition(.blurReplace)
             } else {
                 content()
+                    .transition(.blurReplace)
             }
         }
         .frame(width: mapButtonDiameter, height: mapButtonDiameter)
         .glassEffect(mapButtonGlass, in: .circle)
+        .animation(Motion.fast, value: isBusy)
     }
 }
 
