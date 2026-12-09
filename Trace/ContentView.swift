@@ -291,8 +291,8 @@ struct ContentView: View {
     @State private var motionStatsLoad: MotionStatsLoad?
     @State private var motionStatsTask: Task<Void, Never>?
     @State private var showSnoozeSheet = false
-    @State private var uploadSuccesses = 0
-    @State private var errorToasts = 0
+    @State private var uploadSuccessCount = 0
+    @State private var errorToastCount = 0
 
     /// Landscape iPhone. Only the Live tab ever reaches this; the rest are locked to portrait.
     private var isLandscape: Bool { verticalSizeClass == .compact }
@@ -306,7 +306,7 @@ struct ContentView: View {
 
     private func focusOnCurrentLocation() {
         guard let location = locationManager.currentLocation else { return }
-        withAnimation {
+        withAnimation(Motion.fast) {
             region = MKCoordinateRegion(
                 center: location.coordinate,
                 span: MKCoordinateSpan(latitudeDelta: 0.05, longitudeDelta: 0.05)
@@ -323,7 +323,7 @@ struct ContentView: View {
 
     private func show(_ toast: Toast) {
         if toast.isError {
-            errorToasts += 1
+            errorToastCount += 1
         }
         withAnimation(Motion.fast) {
             toasts.removeAll { $0.kind == toast.kind }
@@ -366,7 +366,7 @@ struct ContentView: View {
         Task {
             do {
                 try await fileManager.uploadAllFiles()
-                uploadSuccesses += 1
+                uploadSuccessCount += 1
             } catch {
                 show(.uploadFailed(error))
             }
@@ -500,8 +500,8 @@ struct ContentView: View {
                         .zIndex(1)
                 }
             }
-            .sensoryFeedback(.success, trigger: uploadSuccesses)
-            .sensoryFeedback(.error, trigger: errorToasts)
+            .sensoryFeedback(.success, trigger: uploadSuccessCount)
+            .sensoryFeedback(.error, trigger: errorToastCount)
             .sheet(isPresented: $showSnoozeSheet) {
                 SnoozeSheet { minutes, wakeTime in
                     showSnoozeSheet = false
@@ -824,8 +824,8 @@ private struct UploadButton: View {
         }
         .buttonStyle(.plain)
         .allowsHitTesting(!isUploading)
-        .animation(.smooth, value: isUploading)
-        .animation(.snappy, value: remaining)
+        .animation(Motion.fast, value: isUploading)
+        .animation(Motion.fast, value: remaining)
         .fixedSize()
         .frame(width: mapButtonDiameter, height: mapButtonDiameter, alignment: .trailing)
     }

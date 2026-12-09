@@ -18,6 +18,11 @@ struct StatsView: View {
         return rows
     }
 
+    private var isLoading: Bool {
+        guard case .loading = load else { return false }
+        return true
+    }
+
     private var loadedDays: Int? {
         guard case .loaded(let days, _) = load else { return nil }
         return days
@@ -181,8 +186,9 @@ struct StatsView: View {
         MagnifyGesture()
             .onChanged { value in
                 let stops = Self.lookbackStops
-                let start = stops.firstIndex(of: lookbackDays) ?? 1
-                let steps = Int((log(1 / value.magnification) / log(1.4)).rounded())
+                let start = stops.firstIndex(of: lookbackDays)!
+                let magnificationPerStop = 1.4
+                let steps = Int((log(1 / value.magnification) / log(magnificationPerStop)).rounded())
                 pinchDays = stops[min(max(start + steps, 0), stops.count - 1)]
             }
             .onEnded { _ in
@@ -215,7 +221,7 @@ struct StatsView: View {
     private func chartBody(for trace: StatTrace) -> some View {
         let points = chartPoints(for: trace)
 
-        if case .loading = load {
+        if isLoading {
             HStack {
                 Spacer()
                 ProgressView()
@@ -285,7 +291,7 @@ struct StatsView: View {
         VStack(alignment: .leading, spacing: 10) {
             sectionHeader("Daily breakdown")
 
-            if case .loading = load {
+            if isLoading {
                 placeholderTable
                     .transition(.blurReplace)
             } else if visibleStats.isEmpty {
@@ -312,11 +318,6 @@ struct StatsView: View {
         }
         .animation(Motion.slow, value: isLoading)
         .statsCard()
-    }
-
-    private var isLoading: Bool {
-        guard case .loading = load else { return false }
-        return true
     }
 
     private var placeholderTable: some View {

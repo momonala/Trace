@@ -30,7 +30,9 @@ struct DayStatsSheet: View {
         }
         .scrollTargetBehavior(.paging)
         .scrollPosition(id: scrollPosition)
-        .sensoryFeedback(.selection, trigger: selectedID)
+        .sensoryFeedback(.selection, trigger: selectedID) { old, new in
+            old != nil && new != nil
+        }
         .scrollIndicators(.hidden)
         .presentationDetents([.medium, .large])
         .presentationDragIndicator(.visible)
