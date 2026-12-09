@@ -344,6 +344,7 @@ struct StatsView: View {
                     Image(systemName: sortAscending ? "chevron.up" : "chevron.down")
                         .font(.system(size: 8, weight: .bold))
                         .foregroundColor(headerColor(for: column))
+                        .contentTransition(.symbolEffect(.replace))
                 }
             }
             .frame(minWidth: column.width, alignment: .leading)
@@ -359,11 +360,13 @@ struct StatsView: View {
     }
 
     private func toggleSort(for column: StatsTableColumn) {
-        if sortColumn == column {
-            sortAscending.toggle()
-        } else {
-            sortColumn = column
-            sortAscending = false
+        withAnimation(Motion.fast) {
+            if sortColumn == column {
+                sortAscending.toggle()
+            } else {
+                sortColumn = column
+                sortAscending = false
+            }
         }
     }
 
