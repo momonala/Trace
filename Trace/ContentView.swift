@@ -328,17 +328,23 @@ struct ContentView: View {
 
     private func refreshMap() {
         if case .shown = mapOverlay {
-            mapOverlay = .hidden
+            setMapOverlay(.hidden)
             return
         }
-        mapOverlay = .loading
+        setMapOverlay(.loading)
         Task {
             do {
-                mapOverlay = .shown(try await locationManager.fetchMapPaths())
+                setMapOverlay(.shown(try await locationManager.fetchMapPaths()))
             } catch {
-                mapOverlay = .hidden
+                setMapOverlay(.hidden)
                 show(.refreshFailed(error))
             }
+        }
+    }
+
+    private func setMapOverlay(_ overlay: MapOverlay) {
+        withAnimation(Motion.fast) {
+            mapOverlay = overlay
         }
     }
 
