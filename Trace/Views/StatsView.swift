@@ -163,6 +163,7 @@ struct StatsView: View {
         .scrollPosition(id: traceScrollPosition)
         .scrollIndicators(.hidden)
         .simultaneousGesture(lookbackPinch)
+        .sensoryFeedback(.selection, trigger: selectedTrace)
         .statsCard(padding: 0)
     }
 

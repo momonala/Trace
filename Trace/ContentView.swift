@@ -291,6 +291,8 @@ struct ContentView: View {
     @State private var motionStatsLoad: MotionStatsLoad?
     @State private var motionStatsTask: Task<Void, Never>?
     @State private var showSnoozeSheet = false
+    @State private var uploadSuccesses = 0
+    @State private var errorToasts = 0
 
     /// Landscape iPhone. Only the Live tab ever reaches this; the rest are locked to portrait.
     private var isLandscape: Bool { verticalSizeClass == .compact }
@@ -320,6 +322,9 @@ struct ContentView: View {
     }
 
     private func show(_ toast: Toast) {
+        if toast.isError {
+            errorToasts += 1
+        }
         withAnimation(Motion.fast) {
             toasts.removeAll { $0.kind == toast.kind }
             toasts.append(toast)
@@ -361,6 +366,7 @@ struct ContentView: View {
         Task {
             do {
                 try await fileManager.uploadAllFiles()
+                uploadSuccesses += 1
             } catch {
                 show(.uploadFailed(error))
             }
@@ -486,6 +492,8 @@ struct ContentView: View {
                     MotionStatsOverlay(load: motionStatsLoad, onDismiss: dismissMotionStats)
                 }
             }
+            .sensoryFeedback(.success, trigger: uploadSuccesses)
+            .sensoryFeedback(.error, trigger: errorToasts)
             .sheet(isPresented: $showSnoozeSheet) {
                 SnoozeSheet { minutes, wakeTime in
                     showSnoozeSheet = false
@@ -1069,6 +1077,13 @@ struct Toast: Identifiable {
         case .snoozed, .snoozeFailed: "moon.zzz.fill"
         case .uploadFailed: "arrow.up.circle"
         case .refreshFailed: "arrow.clockwise.circle"
+        }
+    }
+
+    var isError: Bool {
+        switch kind {
+        case .uploadFailed, .snoozeFailed, .refreshFailed: true
+        case .noQueuedFiles, .healthSynced, .snoozed: false
         }
     }
 
