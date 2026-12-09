@@ -64,7 +64,7 @@ The server aggregates non-stationary GPS points for the requested calendar day; 
 
 ### Stats Tab
 
-The Stats tab charts one metric per day above a daily breakdown table. Swipe the chart left or right to page through metrics; the toolbar menu jumps straight to one. Pinch the chart to change the range: spread to zoom in to fewer days, pinch together for more (1–366, default 7). While pinching, the chart and table trim the rows already loaded; on release the app fetches the new range, with a spinner in the chart header until it arrives.
+The Stats tab charts one metric per day above a daily breakdown table. Swipe the chart left or right to page through metrics; the toolbar menu jumps straight to one. Pinch the chart to change the range: spread to zoom in to fewer days, pinch together for more. The range snaps between 1, 7, 14, 30, 90, 180 and 365 days (default 7), with a haptic tick at each stop. While pinching, the chart and table trim the rows already loaded; on release the app fetches the new range, with a spinner in the chart header until it arrives.
 
 Tap a table row to open that day in a half-height sheet: distance and active time, a bar splitting the day's active time by activity, a grid of speed, elevation and health metrics, and per-activity distance and time. Swipe the sheet sideways to step through days. While it's open, the chart highlights the selected day.
 

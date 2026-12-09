@@ -169,14 +169,21 @@ struct StatsView: View {
         .scrollIndicators(.hidden)
         .simultaneousGesture(lookbackPinch)
         .sensoryFeedback(.selection, trigger: selectedTrace)
+        .sensoryFeedback(.selection, trigger: pinchDays) { old, new in
+            old != nil && new != nil
+        }
         .statsCard(padding: 0)
     }
+
+    private static let lookbackStops = [1, 7, 14, 30, 90, 180, 365]
 
     private var lookbackPinch: some Gesture {
         MagnifyGesture()
             .onChanged { value in
-                let days = (Double(lookbackDays) / value.magnification).rounded()
-                pinchDays = Int(min(max(days, 1), 366))
+                let stops = Self.lookbackStops
+                let start = stops.firstIndex(of: lookbackDays) ?? 1
+                let steps = Int((log(1 / value.magnification) / log(1.4)).rounded())
+                pinchDays = stops[min(max(start + steps, 0), stops.count - 1)]
             }
             .onEnded { _ in
                 if let pinchDays {
@@ -269,6 +276,7 @@ struct StatsView: View {
             .frame(height: 188)
             .animation(Motion.fast, value: selectedRowID)
             .animation(Motion.fast, value: loadedDays)
+            .animation(Motion.quick, value: displayDays)
         }
     }
 
