@@ -96,9 +96,13 @@ In landscape the Live tab folds its stats panel from four labelled rows into two
 stats overlay lays its metrics out three per row instead of two. Both branch on
 `verticalSizeClass == .compact`.
 
-### Alert Snooze
+### Heartbeat Alerts
 
-The server watchdog alerts (via Telegram) when heartbeats stop. When you're deliberately turning the app off, the bottom floating button (moon icon) opens a sheet with a 1–24 hour wheel picker and POSTs to the server's `/snooze` endpoint, which mutes those alerts for the chosen window. A toast confirms; the server also sends a Telegram confirmation.
+When heartbeats stop, the server pushes a "Trace stopped" notification after 1, 5, 10 and 60 minutes, then hourly, each replacing the last. It stays quiet from 23:00 to 06:59. Tapping it opens Trace, which starts tracking again and clears the alert.
+
+Trace sends its push token to the server's `/push-token` endpoint on every launch, and again when you save the API token. The app is development-signed, so the server uses Apple's sandbox push host; a TestFlight build would need the production host and the `production` value for `aps-environment`.
+
+When you're turning the app off on purpose, snooze the alerts with the notification's Snooze buttons (1 h or 8 h) or the moon button on the Live map, which opens a wheel picker for 1 to 24 hours. Both POST to the server's `/snooze` endpoint. After a force-quit, a Snooze button also restarts tracking, because iOS launches the app to handle it. To keep Trace off, snooze with the moon button before quitting.
 
 ---
 
@@ -139,7 +143,9 @@ Settings (`minimumAccuracy`, `lookbackDays`, `requiredMotionSeconds`) are persis
 | `Persistence.swift` | CoreData stack (`LocationPoint`, `HourlyFile`) |
 | `ContentView.swift` | Map view (MapKit polylines, ghost trail overlay, animated highlight), stats panel, motion-stats overlay |
 | `MotionTypeDisplay.swift` | Shared motion-type emoji, labels, and sort order for stats UI |
-| `OrientationLock.swift` | App delegate orientation mask; keeps landscape to the Live map tab |
+| `AppDelegate.swift` | Starts tracking and push registration at launch; holds the orientation mask |
+| `PushManager.swift` | Notification permission, push token upload, Snooze buttons on heartbeat alerts |
+| `OrientationLock.swift` | Sets the app delegate's orientation mask; keeps landscape to the Live map tab |
 | `ReplayView.swift` / `ReplayMapView.swift` | Replay tab: day picker, hour scrubber, and marker map |
 | `DayTrack.swift` | Indexes a day's server path for scrubbing; interpolates within segments, reports `.stale` across gaps |
 | `SettingsView.swift` | Configuration UI |
@@ -186,12 +192,11 @@ graph LR
         FS[("GeoJSON Files\nYYYY/MM/DD/HH/")]
         DP["Douglas–Peucker\nSimplification (5m)"]
         WD["Watchdog Thread"]
-        TG["📨 Telegram Alerts\n(1m → 5m → 10m → 1h)"]
+        PA["Push Alerts\n(1m → 5m → 10m → 1h)"]
 
         DUMP --> FS
         HBE --> WD
-        WD -- "no heartbeat" --> TG
-        WD -- "recovered" --> TG
+        WD -- "no heartbeat" --> PA
         COORD --> FS
         FS --> DP
     end
@@ -235,7 +240,7 @@ Uploads use Overland's GeoJSON feature format:
 
 The companion server is a Flask app in [`incognita/`](incognita/). It receives uploads and writes raw GeoJSON to disk in a date-partitioned directory structure (`YYYY/MM/DD/HH/`). Filenames are derived from a content hash of the first timestamp, last timestamp, and point count — so duplicate uploads from retried batches are silently skipped.
 
-A background watchdog thread monitors the heartbeat endpoint. If no heartbeat arrives within 60 seconds, it sends a Telegram alert and escalates at 5m, 10m, and 1h intervals until the connection recovers. Alerts are suppressed between 11pm and 7am.
+A background watchdog thread monitors the heartbeat endpoint. If no heartbeat arrives within 60 seconds, it pushes an alert to Trace and escalates at 5m, 10m, and 1h intervals until the connection recovers. Alerts are suppressed between 11pm and 7am.
 
 ### Endpoints
 
@@ -279,7 +284,7 @@ POST /heartbeat
 → {"status": "ok"}
 ```
 
-Resets the watchdog timer. Alerts fire via Telegram if this goes missing for more than 60 seconds.
+Resets the watchdog timer. A push alert fires if this goes missing for more than 60 seconds.
 
 #### Snooze alerts
 ```http
@@ -287,7 +292,7 @@ POST /snooze   {"hours": 8}
 → {"status": "ok", "snooze_until": "2025-01-01T20:00:00"}
 ```
 
-Mutes watchdog alerts for `hours` (1–24) — used when the phone is intentionally going offline so missing heartbeats don't trigger Telegram alerts. Sends a Telegram confirmation. Alerts are also muted during overnight quiet hours (11pm–7am).
+Mutes watchdog alerts for `hours` (1–24) — used when the phone is intentionally going offline so missing heartbeats don't trigger alerts. Alerts are also muted during overnight quiet hours (11pm–7am).
 
 #### Daily motion stats
 ```http
@@ -324,5 +329,5 @@ The iOS app requests `date=today` when opening the motion-stats overlay.
 
 - iOS 18.0+
 - Xcode 16+
-- Required entitlements: Background Location, Background Audio, HealthKit
+- Required entitlements: Background Location, Background Audio, HealthKit, Push Notifications
 - A self-hosted server implementing the API above

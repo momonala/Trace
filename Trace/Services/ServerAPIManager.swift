@@ -115,6 +115,7 @@ class ServerAPIManager {
     private var motionStatsRangeEndpoint: String { "\(Self.baseURL)motion-stats-range" }
     private var healthDataRangeEndpoint: String { "\(Self.baseURL)health-data-range" }
     private var snoozeEndpoint: String { "\(Self.baseURL)snooze" }
+    private var pushTokenEndpoint: String { "\(Self.baseURL)push-token" }
     private var coordinatesEndpoint: String { "\(Self.baseURL)coordinates" }
     private let heartbeatIntervalSeconds: TimeInterval = 3.0
     private static let maxConcurrentUploads = 4
@@ -593,13 +594,22 @@ class ServerAPIManager {
     }
 
     /// Tell the server the phone is intentionally going offline so missing heartbeats
-    /// don't trigger Telegram alerts for the next `minutes` (1–1440).
+    /// don't trigger alerts for the next `minutes` (1–1440).
     func snoozeAlerts(minutes: Int) async throws {
-        guard let url = URL(string: snoozeEndpoint) else { throw URLError(.badURL) }
+        try await postJSON(["minutes": minutes], to: snoozeEndpoint, action: "Snooze")
+        Self.logger.info("Alerts snoozed for \(minutes)m")
+    }
+
+    func sendPushToken(_ token: String) async throws {
+        try await postJSON(["token": token], to: pushTokenEndpoint, action: "Push token")
+    }
+
+    private func postJSON(_ body: [String: Any], to endpoint: String, action: String) async throws {
+        guard let url = URL(string: endpoint) else { throw URLError(.badURL) }
         var request = APITokenStore.authorizedRequest(url)
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        request.httpBody = try JSONSerialization.data(withJSONObject: ["minutes": minutes])
+        request.httpBody = try JSONSerialization.data(withJSONObject: body)
 
         let (_, response) = try await URLSession.shared.data(for: request)
         guard let http = response as? HTTPURLResponse, (200...299).contains(http.statusCode) else {
@@ -607,10 +617,9 @@ class ServerAPIManager {
             throw NSError(
                 domain: "com.trace",
                 code: code,
-                userInfo: [NSLocalizedDescriptionKey: "Snooze request failed (HTTP \(code))"]
+                userInfo: [NSLocalizedDescriptionKey: "\(action) request failed (HTTP \(code))"]
             )
         }
-        Self.logger.info("Alerts snoozed for \(minutes)m")
     }
 
     private func makeUploadRequest(_ points: [LocationPoint]) throws -> URLRequest? {

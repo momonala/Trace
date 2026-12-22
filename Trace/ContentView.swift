@@ -537,6 +537,7 @@ struct ContentView: View {
             autoFocusOnStartupIfNeeded()
             OrientationLock.apply(orientationMask(for: selectedTab))
             Task { await HealthManager.shared.requestPermissionsAndLoad() }
+            Task { await PushManager.shared.requestPermission() }
             Task { await locationManager.loadTodayPath() }
         }
         .onChange(of: selectedTab) { _, tab in
@@ -550,6 +551,7 @@ struct ContentView: View {
             // Re-apply: at launch onAppear runs before the scene is active, so its geometry
             // request is dropped and the map tab would stay stuck in portrait.
             OrientationLock.apply(orientationMask(for: selectedTab))
+            PushManager.shared.clearDeliveredAlerts()
             Task {
                 async let health: Void = HealthManager.shared.refresh()
                 async let trail: Void = locationManager.loadTodayPath()

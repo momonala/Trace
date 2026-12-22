@@ -131,6 +131,7 @@ struct SettingsView: View {
 
     private func saveAPIToken() {
         if APITokenStore.save(apiTokenDraft) {
+            PushManager.shared.register()
             apiTokenDraft = ""
             hasAPIToken = true
             alert = SettingsAlert(title: "API Token", message: "Token saved to the Keychain.")
