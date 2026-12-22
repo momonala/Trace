@@ -72,6 +72,10 @@ Tap a table row to open that day in a half-height sheet: distance and active tim
 
 A Lock Screen and Dynamic Island widget shows tracking status, the last GPS fix time, and the last server heartbeat — updated on each location fix. It's implemented as a separate extension target using ActivityKit.
 
+### Lock Screen Launcher
+
+A circular Lock Screen widget that opens Trace when tapped. After a force-quit, tapping it relaunches Trace, which restarts tracking, heartbeats and the Live Activity. It shows no tracking status: iOS limits how often widgets refresh, so a status could be out of date.
+
 ### Orientation
 
 Only the Live map rotates. Replay, Stats, and Settings are locked to portrait so their tables and
@@ -141,6 +145,7 @@ Settings (`minimumAccuracy`, `lookbackDays`, `requiredMotionSeconds`) are persis
 | `SettingsView.swift` | Configuration UI |
 | `TraceActivityAttributes.swift` | Live Activity data model |
 | `TraceWidgetsLiveActivity.swift` | Lock Screen and Dynamic Island widget UI |
+| `TraceLauncherWidget.swift` | Lock Screen button that opens the app |
 
 ---
 
