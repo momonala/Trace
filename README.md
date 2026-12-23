@@ -98,7 +98,7 @@ stats overlay lays its metrics out three per row instead of two. Both branch on
 
 ### Heartbeat Alerts
 
-When heartbeats stop, the server pushes a "Trace stopped" notification after 1, 5, 10 and 60 minutes, then hourly, each replacing the last. It stays quiet from 23:00 to 06:59. Tapping it opens Trace, which starts tracking again and clears the alert.
+When heartbeats stop, the server pushes a "Trace: heartbeat lost" notification after 1, 5, 10 and 60 minutes, then hourly, each replacing the last. It stays quiet from 23:00 to 06:59. Tapping it opens Trace, which starts tracking again and clears the alert.
 
 Trace sends its push token to the server's `/push-token` endpoint on every launch, and again when you save the API token. The app is development-signed, so the server uses Apple's sandbox push host; a TestFlight build would need the production host and the `production` value for `aps-environment`.
 

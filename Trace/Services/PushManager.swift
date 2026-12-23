@@ -15,7 +15,13 @@ final class PushManager: NSObject {
     func register() {
         let snoozeActions = Self.snoozeHoursByAction
             .sorted { $0.value < $1.value }
-            .map { UNNotificationAction(identifier: $0.key, title: "Snooze \($0.value) h") }
+            .map {
+                UNNotificationAction(
+                    identifier: $0.key,
+                    title: "Snooze \($0.value) h",
+                    icon: UNNotificationActionIcon(systemImageName: "zzz")
+                )
+            }
         center.setNotificationCategories([
             UNNotificationCategory(
                 identifier: Self.heartbeatLostCategory, actions: snoozeActions, intentIdentifiers: []
