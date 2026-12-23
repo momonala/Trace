@@ -70,7 +70,11 @@ Tap a table row to open that day in a half-height sheet: distance and active tim
 
 ### Live Activity
 
-A Lock Screen and Dynamic Island widget shows tracking status, the last GPS fix time, and the last server heartbeat — updated on each location fix. It's implemented as a separate extension target using ActivityKit.
+A Lock Screen and Dynamic Island widget shows tracking status, the last GPS fix time and today's health stats. `LiveActivityManager` updates it after each successful heartbeat, every 3 seconds.
+
+Each update expires 60 seconds after its heartbeat. If no newer one arrives, iOS switches the row to "No heartbeat 14:32 (8m)" by itself, so it works when Trace is dead or the phone has no signal. The next heartbeat brings the normal row back.
+
+iOS ends a Live Activity after 8 hours and doesn't let Trace start one from the background. Opening Trace replaces it with a new one on the next successful heartbeat, which restarts the 8 hours. If Trace isn't opened for longer than that, the row can be out of date or missing, and only the heartbeat alerts still work.
 
 ### Lock Screen Launcher
 
@@ -122,7 +126,7 @@ When you're turning the app off on purpose, snooze the alerts with the notificat
 
 The app is built around three singleton service classes, all using Swift's `@Observable` macro and running on `@MainActor`:
 
-- **`LocationManager`** — Owns the CoreMotion and CoreLocation pipelines. Manages the motion state machine, filters points by accuracy, writes `LocationPoint` records to CoreData on a background context, builds today's ghost trail from local points, and manages the Live Activity lifecycle.
+- **`LocationManager`** — Owns the CoreMotion and CoreLocation pipelines. Manages the motion state machine, filters points by accuracy, writes `LocationPoint` records to CoreData on a background context, and builds today's ghost trail from local points.
 - **`ServerAPIManager`** — Owns the upload queue. Creates per-minute `HourlyFile` batches, marks them uploaded and deletes uploaded batches from before today, manages the auto-upload timer, and sends heartbeats to the server.
 - **`HealthManager`** — Queries HealthKit for today's step count, calories, distance, and flights (foreground + 10-minute timer).
 - **`HealthSyncManager`** — Uploads raw HealthKit samples to `/ios-dump` on foreground, manual upload, and every 10 minutes; pulls `/health-data` after each scheduled run.
@@ -134,7 +138,7 @@ Settings (`minimumAccuracy`, `lookbackDays`, `requiredMotionSeconds`) are persis
 
 | File | Role |
 |---|---|
-| `LocationManager.swift` | Motion detection, GPS pipeline, today's ghost trail fetch, Live Activity |
+| `LocationManager.swift` | Motion detection, GPS pipeline, today's ghost trail fetch |
 | `ServerAPIManager.swift` | Upload queue, per-minute file batching, heartbeat |
 | `APITokenStore.swift` | Keychain-backed server API token; builds authorized requests |
 | `HealthManager.swift` | HealthKit queries for daily activity stats |
@@ -149,8 +153,9 @@ Settings (`minimumAccuracy`, `lookbackDays`, `requiredMotionSeconds`) are persis
 | `ReplayView.swift` / `ReplayMapView.swift` | Replay tab: day picker, hour scrubber, and marker map |
 | `DayTrack.swift` | Indexes a day's server path for scrubbing; interpolates within segments, reports `.stale` across gaps |
 | `SettingsView.swift` | Configuration UI |
-| `TraceActivityAttributes.swift` | Live Activity data model |
-| `TraceWidgetsLiveActivity.swift` | Lock Screen and Dynamic Island widget UI |
+| `LiveActivityManager.swift` | Starts the Live Activity and updates it on each heartbeat |
+| `TraceActivityAttributes.swift` | Live Activity data model, compiled into both the app and the widget |
+| `TraceLiveActivity.swift` | Lock Screen and Dynamic Island widget UI |
 | `TraceLauncherWidget.swift` | Lock Screen button that opens the app |
 
 ---

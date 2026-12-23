@@ -12,6 +12,6 @@ import SwiftUI
 struct TraceWidgetsBundle: WidgetBundle {
     var body: some Widget {
         TraceLauncherWidget()
-        TraceWidgetsLiveActivity()
+        TraceLiveActivity()
     }
 }

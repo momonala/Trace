@@ -228,9 +228,7 @@ class ServerAPIManager {
             }
 
             if (200...299).contains(httpResponse.statusCode) {
-                Task { @MainActor in
-                    LocationManager.shared.updateLastHeartbeatTimestamp(Date())
-                }
+                await LiveActivityManager.shared.heartbeatSucceeded()
             } else {
                 Self.logger.warning("Heartbeat failed with status: \(httpResponse.statusCode)")
             }
@@ -598,6 +596,9 @@ class ServerAPIManager {
     func snoozeAlerts(minutes: Int) async throws {
         try await postJSON(["minutes": minutes], to: snoozeEndpoint, action: "Snooze")
         Self.logger.info("Alerts snoozed for \(minutes)m")
+        LiveActivityManager.shared.snoozedUntil = Date().addingTimeInterval(Double(minutes) * 60)
+        await LiveActivityManager.shared.update()
+        await sendHeartbeat()
     }
 
     func sendPushToken(_ token: String) async throws {

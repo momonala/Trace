@@ -29,11 +29,6 @@ struct SettingsView: View {
                         }
                     }
                     .pickerStyle(.menu)
-
-                    Button("Restart Live Activity") {
-                        locationManager.restartLiveActivity()
-                        alert = SettingsAlert(title: "Live Activity", message: "Live Activity restarted.")
-                    }
                 }
 
                 Section("Map") {

@@ -552,6 +552,7 @@ struct ContentView: View {
             // request is dropped and the map tab would stay stuck in portrait.
             OrientationLock.apply(orientationMask(for: selectedTab))
             PushManager.shared.clearDeliveredAlerts()
+            LiveActivityManager.shared.restart()
             Task {
                 async let health: Void = HealthManager.shared.refresh()
                 async let trail: Void = locationManager.loadTodayPath()

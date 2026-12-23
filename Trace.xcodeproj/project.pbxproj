@@ -58,6 +58,13 @@
 			);
 			target = 12CC329B2DDCB987007B670C /* TraceWidgetsExtension */;
 		};
+		12F1A0B12EF0C0DE00A1B2C3 /* Exceptions for "Trace" folder in "TraceWidgetsExtension" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				Models/TraceActivityAttributes.swift,
+			);
+			target = 12CC329B2DDCB987007B670C /* TraceWidgetsExtension */;
+		};
 /* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -65,6 +72,7 @@
 			isa = PBXFileSystemSynchronizedRootGroup;
 			exceptions = (
 				127AD9C22F602DE000219ADB /* Exceptions for "Trace" folder in "Trace" target */,
+				12F1A0B12EF0C0DE00A1B2C3 /* Exceptions for "Trace" folder in "TraceWidgetsExtension" target */,
 			);
 			path = Trace;
 			sourceTree = "<group>";

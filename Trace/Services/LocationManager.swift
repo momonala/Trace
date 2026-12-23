@@ -2,7 +2,6 @@ import CoreLocation
 import CoreMotion
 import SwiftUI
 import CoreData
-import ActivityKit
 
 enum MotionType: String {
     case walking, running, cycling, automotive, stationary, unknown
@@ -22,20 +21,13 @@ enum MotionType: String {
 private enum TrackingState {
     case idle
     case arming
-    case tracking(since: Date)
-    case disarming(trackingSince: Date)
+    case tracking
+    case disarming
 
     var usesContinuousGPS: Bool {
         switch self {
         case .idle, .arming: false
         case .tracking, .disarming: true
-        }
-    }
-
-    var trackingSince: Date? {
-        switch self {
-        case .idle, .arming: nil
-        case .tracking(let since), .disarming(let since): since
         }
     }
 }
@@ -45,7 +37,6 @@ private enum TrackingState {
 class LocationManager: NSObject {
     static let shared = LocationManager()
     private static let logger = LoggerUtil(category: "LocationManager")
-    private static let liveActivityMinUpdateInterval: TimeInterval = 3
     private static let todayPathReloadInterval: TimeInterval = 30
 
     private let locationManager = CLLocationManager()
@@ -53,16 +44,11 @@ class LocationManager: NSObject {
     private let fileManager = ServerAPIManager.shared
     private let audioManager = AudioManager.shared
 
-    // Live Activity
-    private var liveActivity: Activity<TraceWidgetsAttributes>?
-    private var lastLiveActivityUpdate: Date?
-
     // Non-persisted properties
     var currentLocation: CLLocation?
     var currentMotionType = MotionType.stationary
     var isTracking: Bool { trackingState.usesContinuousGPS }
     var error: Error?
-    var lastHeartbeatTimestamp: Date? = nil
     var todayPath: [[CLLocationCoordinate2D]] = []
     private var lastTodayPathLoad: Date?
 
@@ -81,7 +67,7 @@ class LocationManager: NSObject {
         didSet {
             guard oldValue.usesContinuousGPS != trackingState.usesContinuousGPS else { return }
             applyGPSMode()
-            updateLiveActivity()
+            Task { await LiveActivityManager.shared.update() }
         }
     }
     private var pendingTransition: Task<Void, Never>?
@@ -115,20 +101,6 @@ class LocationManager: NSObject {
 
         applyGPSMode()
         Self.logger.info("Started with significant location changes...")
-
-        // End any orphaned activities from previous sessions before starting a new one
-        Task {
-            await endAllOrphanedLiveActivities()
-            startLiveActivity()
-        }
-
-        // End live activity when app is terminated
-        NotificationCenter.default.addObserver(
-            self,
-            selector: #selector(handleAppTermination),
-            name: UIApplication.willTerminateNotification,
-            object: nil
-        )
     }
 
     /// Rebuilds the ghost trail from today's points in Core Data, uploaded or not. No server call.
@@ -162,22 +134,8 @@ class LocationManager: NSObject {
         Task { await loadTodayPath() }
     }
 
-    @objc private func handleAppTermination() {
-        guard let activity = liveActivity else { return }
-        liveActivity = nil
-        // Blocks so the end can land before the process dies. Detached because a main-actor task
-        // can't run while this blocks the main thread, and bounded because the watchdog kills at 5s.
-        let ended = DispatchSemaphore(value: 0)
-        Task.detached {
-            await activity.end(nil, dismissalPolicy: .immediate)
-            ended.signal()
-        }
-        _ = ended.wait(timeout: .now() + 2)
-    }
-
     deinit {
         audioManager.stopPlayingInBackground()
-        NotificationCenter.default.removeObserver(self)
     }
 
     private func lookbackHours() -> Int {
@@ -234,22 +192,22 @@ class LocationManager: NSObject {
             arm(for: motionType)
         case (.tracking, true):
             break
-        case (.disarming(let since), true):
-            trackingState = .tracking(since: since)
+        case (.disarming, true):
+            trackingState = .tracking
             Self.logger.info("Motion resumed (\(motionType.rawValue)), staying on continuous updates")
         case (.idle, false):
             break
         case (.arming, false):
             trackingState = .idle
             Self.logger.info("Stationary before motion was sustained, staying on significant changes")
-        case (.tracking(let since), false), (.disarming(let since), false):
-            disarm(trackingSince: since)
+        case (.tracking, false), (.disarming, false):
+            disarm()
         }
     }
 
     private func arm(for motionType: MotionType) {
         guard requiredMotionSeconds > 0 else {
-            trackingState = .tracking(since: Date())
+            trackingState = .tracking
             Self.logger.info("Motion detected (\(motionType.rawValue)), starting updates immediately")
             return
         }
@@ -258,13 +216,13 @@ class LocationManager: NSObject {
         schedulePendingTransition()
     }
 
-    private func disarm(trackingSince: Date) {
+    private func disarm() {
         guard requiredMotionSeconds > 0 else {
             trackingState = .idle
             Self.logger.info("Motion stopped, switching to significant changes")
             return
         }
-        trackingState = .disarming(trackingSince: trackingSince)
+        trackingState = .disarming
         Self.logger.info("Stationary detected, waiting \(Int(requiredMotionSeconds))s before stopping")
         schedulePendingTransition()
     }
@@ -282,7 +240,7 @@ class LocationManager: NSObject {
         pendingTransition = nil
         switch trackingState {
         case .arming:
-            trackingState = .tracking(since: Date())
+            trackingState = .tracking
             Self.logger.info("Motion (\(currentMotionType.rawValue)) sustained, starting updates")
         case .disarming:
             trackingState = .idle
@@ -312,86 +270,6 @@ class LocationManager: NSObject {
             Self.logger.info("Location access granted with background updates enabled")
         }
     }
-
-    // MARK: - Live Activity Methods
-
-    private func endAllOrphanedLiveActivities() async {
-        for activity in Activity<TraceWidgetsAttributes>.activities {
-            await activity.end(nil, dismissalPolicy: .immediate)
-            Self.logger.info("Ended orphaned Live Activity: \(activity.id)")
-        }
-    }
-
-    private func startLiveActivity() {
-        guard ActivityAuthorizationInfo().areActivitiesEnabled else {
-            Self.logger.warning("Live Activities are not enabled")
-            return
-        }
-
-        let attributes = TraceWidgetsAttributes(name: "Trace")
-        let contentState = makeLiveActivityContentState()
-
-        do {
-            liveActivity = try Activity.request(
-                attributes: attributes,
-                content: ActivityContent(state: contentState, staleDate: nil),
-                pushType: nil
-            )
-            Self.logger.info("Started Live Activity")
-        } catch {
-            Self.logger.error("Failed to start Live Activity: \(error.localizedDescription)")
-        }
-    }
-
-    private func makeLiveActivityContentState() -> TraceWidgetsAttributes.ContentState {
-        let health = HealthManager.shared
-        return TraceWidgetsAttributes.ContentState(
-            latitude: currentLocation?.coordinate.latitude ?? 0,
-            longitude: currentLocation?.coordinate.longitude ?? 0,
-            altitude: currentLocation?.altitude ?? 0,
-            speed: currentLocation?.speed ?? 0,
-            age: Int(Date().timeIntervalSince(trackingState.trackingSince ?? Date())),
-            lastUpdate: currentLocation?.timestamp ?? Date(),
-            lastHeartbeat: lastHeartbeatTimestamp,
-            isTracking: isTracking,
-            steps: health.steps,
-            kcal: health.kcal,
-            km: health.km,
-            flights: health.flights,
-            healthAvailable: health.isAvailable
-        )
-    }
-
-    func updateLiveActivity() {
-        guard let activity = liveActivity else { return }
-        lastLiveActivityUpdate = Date()
-
-        let contentState = makeLiveActivityContentState()
-
-        Task {
-            await activity.update(ActivityContent(state: contentState, staleDate: nil), alertConfiguration: nil)
-        }
-    }
-
-    private func updateLiveActivityIfDue() {
-        let sinceLastUpdate = Date().timeIntervalSince(lastLiveActivityUpdate ?? .distantPast)
-        guard sinceLastUpdate >= Self.liveActivityMinUpdateInterval else { return }
-        updateLiveActivity()
-    }
-
-    @MainActor
-    func updateLastHeartbeatTimestamp(_ date: Date) {
-        lastHeartbeatTimestamp = date
-        updateLiveActivityIfDue()
-    }
-
-    public func restartLiveActivity() {
-        Task {
-            await endAllOrphanedLiveActivities()
-            liveActivity = nil
-            startLiveActivity()
-        }
-    }
 }
 
 extension LocationManager: @preconcurrency CLLocationManagerDelegate {
@@ -399,7 +277,7 @@ extension LocationManager: @preconcurrency CLLocationManagerDelegate {
         guard let location = locations.last else { return }
 
         currentLocation = location
-        updateLiveActivityIfDue()
+        Task { await LiveActivityManager.shared.update() }
 
         guard currentMotionType.isMoving else { return }
         guard location.horizontalAccuracy <= minimumAccuracy else { return }
@@ -438,6 +316,5 @@ extension LocationManager: @preconcurrency CLLocationManagerDelegate {
     func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {
         self.error = error
         Self.logger.error("Location manager error: \(error.localizedDescription)")
-        updateLiveActivityIfDue()
     }
 }
