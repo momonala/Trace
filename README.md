@@ -72,7 +72,7 @@ Tap a table row to open that day in a half-height sheet: distance and active tim
 
 A Lock Screen and Dynamic Island widget shows tracking status, the last GPS fix time and today's health stats. `LiveActivityManager` updates it after each successful heartbeat, every 3 seconds.
 
-Each update expires 60 seconds after its heartbeat. If no newer one arrives, iOS switches the row to "No heartbeat 14:32 (8m)" by itself, so it works when Trace is dead or the phone has no signal. The next heartbeat brings the normal row back.
+Each update expires 60 seconds after its heartbeat. If no newer one arrives, iOS switches the row to a lost-heartbeat message by itself, so it works when Trace is dead or the phone has no signal. The next heartbeat brings the normal row back.
 
 iOS ends a Live Activity after 8 hours and doesn't let Trace start one from the background. Opening Trace replaces it with a new one on the next successful heartbeat, which restarts the 8 hours. If Trace isn't opened for longer than that, the row can be out of date or missing, and only the heartbeat alerts still work.
 
@@ -102,7 +102,7 @@ stats overlay lays its metrics out three per row instead of two. Both branch on
 
 ### Heartbeat Alerts
 
-When heartbeats stop, the server pushes a "Trace: heartbeat lost" notification after 1, 5, 10 and 60 minutes, then hourly, each replacing the last. It stays quiet from 23:00 to 06:59. Tapping it opens Trace, which starts tracking again and clears the alert.
+When heartbeats stop, the server pushes a notification after 1, 5, 10 and 60 minutes, then hourly, each replacing the last. It stays quiet from 23:00 to 06:59. Tapping it opens Trace, which starts tracking again and clears the alert.
 
 Trace sends its push token to the server's `/push-token` endpoint on every launch, and again when you save the API token. The app is development-signed, so the server uses Apple's sandbox push host; a TestFlight build would need the production host and the `production` value for `aps-environment`.
 
