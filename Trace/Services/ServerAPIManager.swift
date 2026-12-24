@@ -228,6 +228,7 @@ class ServerAPIManager {
             }
 
             if (200...299).contains(httpResponse.statusCode) {
+                PushManager.shared.clearHeartbeatLostAlert()
                 await LiveActivityManager.shared.heartbeatSucceeded()
             } else {
                 Self.logger.warning("Heartbeat failed with status: \(httpResponse.statusCode)")

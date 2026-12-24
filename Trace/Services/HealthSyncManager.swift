@@ -36,9 +36,6 @@ class HealthSyncManager {
     }
 
     /// Uploads new samples and pulls the server summary.
-    /// HealthKit statistics are intentionally not refreshed here — background HKStatisticsQuery
-    /// returns zero data without background delivery registration, which would overwrite the
-    /// Live Activity with zeros. Stats are refreshed only when the app is foregrounded.
     private func performPeriodicHealthUpdate() async {
         Self.logger.info("Starting scheduled health sync (every 10m)")
         await syncNow()

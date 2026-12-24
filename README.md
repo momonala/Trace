@@ -62,7 +62,9 @@ Replay shows where you were at any time of a chosen day. It estimates positions 
 
 ### Live Activity
 
-Trace updates the Live Activity on every GPS fix, heartbeat, and start or stop of tracking. Each update expires shortly after the last successful heartbeat. When it does, iOS switches to a lost-heartbeat message by itself, even if Trace is dead or the phone has no signal. The expiry should match the first alert in Incognita's `ALERT_SCHEDULE_SEC`.
+Trace updates the Live Activity on every GPS fix, heartbeat, health refresh, and start or stop of tracking. Each update expires shortly after the last successful heartbeat. When it does, iOS switches to a lost-heartbeat message by itself, even if Trace is dead or the phone has no signal. The expiry should match the first alert in Incognita's `ALERT_SCHEDULE_SEC`.
+
+Health totals refresh every minute, in the background too, and right after you unlock the phone. iOS blocks HealthKit while the phone is locked, so the totals pause until then.
 
 While alerts are snoozed, the Live Activity shows the time left, unless Trace is tracking. If Trace quits while tracking, the time left replaces the tracking row but can't change again when the snooze ends, because iOS allows one scheduled change per update. A snooze that outlasts the 8-hour limit below can leave the row out of date or missing.
 
@@ -70,7 +72,7 @@ iOS ends a Live Activity after 8 hours and doesn't let Trace start one from the 
 
 ### Heartbeat alerts
 
-When heartbeats stop, Incognita's watchdog sends push notifications until they return. It sets the schedule, quiet hours and wording.
+When heartbeats stop, Incognita's watchdog shows one push notification and silently updates its downtime every minute, with a sound at a few set times. It sets the schedule, quiet hours and wording. Trace removes the notification when a heartbeat gets through.
 
 - **Snooze:** use the notification's buttons or the moon button on the Live map. After a force-quit, the notification's buttons also restart tracking, because iOS launches Trace to handle them. To keep Trace off, snooze from the map before quitting.
 - **Push host:** Trace is development-signed, so Incognita uses Apple's sandbox push host. A TestFlight build needs the production host and `aps-environment` set to `production`.

@@ -14,6 +14,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
     ) -> Bool {
         _ = LocationManager.shared
         PushManager.shared.register()
+        HealthManager.shared.startAutoRefresh()
         return true
     }
 

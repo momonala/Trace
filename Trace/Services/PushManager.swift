@@ -8,6 +8,8 @@ final class PushManager: NSObject {
     private static let logger = LoggerUtil(category: "PushManager")
     /// Must match the category the server sends (`apns.py` in incognita).
     private static let heartbeatLostCategory = "HEARTBEAT_LOST"
+    /// Must match the `apns-collapse-id` the server sends. iOS uses it as the notification's identifier.
+    private static let heartbeatLostIdentifier = "heartbeat"
     private static let snoozeHoursByAction = ["SNOOZE_1H": 1, "SNOOZE_8H": 8]
 
     private let center = UNUserNotificationCenter.current()
@@ -46,6 +48,10 @@ final class PushManager: NSObject {
         } catch {
             Self.logger.error("Push token upload failed: \(error.localizedDescription)")
         }
+    }
+
+    func clearHeartbeatLostAlert() {
+        center.removeDeliveredNotifications(withIdentifiers: [Self.heartbeatLostIdentifier])
     }
 
     func clearDeliveredAlerts() {
