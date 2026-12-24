@@ -1,5 +1,6 @@
 import ActivityKit
 import UIKit
+import WidgetKit
 
 /// Shows Trace's status on the Lock Screen. Each update expires shortly after the last successful
 /// heartbeat, or, while snoozed and not tracking, when the snooze ends. iOS then marks it stale and
@@ -18,8 +19,11 @@ final class LiveActivityManager {
 
     /// Persisted because a snooze usually comes just before Trace is quit.
     var snoozedUntil: Date? {
-        get { UserDefaults.standard.object(forKey: "snoozedUntil") as? Date }
-        set { UserDefaults.standard.set(newValue, forKey: "snoozedUntil") }
+        get { SnoozeStore.snoozedUntil }
+        set {
+            SnoozeStore.snoozedUntil = newValue
+            WidgetCenter.shared.reloadTimelines(ofKind: SnoozeStore.launcherWidgetKind)
+        }
     }
 
     private init() {}

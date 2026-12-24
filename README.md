@@ -66,7 +66,7 @@ Trace updates the Live Activity on every GPS fix, heartbeat, health refresh, and
 
 Health totals refresh every minute, in the background too, and right after you unlock the phone. iOS blocks HealthKit while the phone is locked, so the totals pause until then.
 
-While alerts are snoozed, the Live Activity shows the time left, unless Trace is tracking. If Trace quits while tracking, the time left replaces the tracking row but can't change again when the snooze ends, because iOS allows one scheduled change per update. A snooze that outlasts the 8-hour limit below can leave the row out of date or missing.
+While alerts are snoozed, the Live Activity shows the snooze's end time and time left next to the health totals, unless Trace is tracking. If Trace quits while tracking, the time left replaces the tracking row but can't change again when the snooze ends, because iOS allows one scheduled change per update. A snooze that outlasts the 8-hour limit below can leave the row out of date or missing.
 
 iOS ends a Live Activity after 8 hours and doesn't let Trace start one from the background. Opening Trace starts a new one once a heartbeat gets through.
 
@@ -74,7 +74,7 @@ iOS ends a Live Activity after 8 hours and doesn't let Trace start one from the 
 
 When heartbeats stop, Incognita's watchdog shows one push notification and silently updates its downtime every minute, with a sound at a few set times. It sets the schedule, quiet hours and wording. Trace removes the notification when a heartbeat gets through.
 
-- **Snooze:** use the notification's buttons or the moon button on the Live map. After a force-quit, the notification's buttons also restart tracking, because iOS launches Trace to handle them. To keep Trace off, snooze from the map before quitting.
+- **Snooze:** use the notification's buttons or the moon button on the Live map. After a force-quit, the notification's buttons also restart tracking, because iOS launches Trace to handle them. To keep Trace off, snooze from the map before quitting. The Lock Screen button shows a Zzz icon until the snooze ends.
 - **Push host:** Trace is development-signed, so Incognita uses Apple's sandbox push host. A TestFlight build needs the production host and `aps-environment` set to `production`.
 
 ### Orientation
@@ -101,4 +101,4 @@ The server's endpoints and payloads are in [Incognita's README](https://github.c
 | `Trace/Views/` | The Replay, Stats and Settings tabs |
 | `TraceWidgets/` | Lock Screen button and Live Activity design |
 
-`Trace/Models/TraceActivityAttributes.swift` is compiled into both the app and the widget extension.
+`TraceActivityAttributes.swift` and `SnoozeStore.swift` in `Trace/Models/` are compiled into both the app and the widget extension. They share the snooze through the App Group `group.org.mnalavadi.Trace`.

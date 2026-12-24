@@ -66,14 +66,6 @@ private extension ActivityContext {
         case .heartbeatLost: "heart.slash.fill"
         }
     }
-
-    var statusLabel: String {
-        switch status {
-        case .live: clockTime(state.lastFix, "HH:mm:ss")
-        case .snoozed: "Snoozed"
-        case .heartbeatLost: "No heartbeat"
-        }
-    }
 }
 
 private struct StatusRow: View {
@@ -81,23 +73,22 @@ private struct StatusRow: View {
 
     var body: some View {
         HStack(spacing: 0) {
-            HStack(spacing: 6) {
-                StatusIcon(context: context)
-                Text(context.statusLabel)
-            }
-            .fixedSize()
-
-            Spacer(minLength: 10)
-
             switch context.status {
             case .live:
-                if let health = context.state.health {
-                    HealthMetrics(health: health, spacing: 10)
-                }
+                leading(Text(clockTime(context.state.lastFix, "HH:mm:ss"))).fixedSize()
+                Spacer(minLength: 10)
+                healthMetrics(spacing: 10)
             case .snoozed(let until):
-                clockAndDuration(until, timeUntil(until))
+                leading(clockAndDuration(until, timeUntil(until)))
+                    .activityText(size: 13)
+                    .minimumScaleFactor(0.8)
+                Spacer(minLength: 8)
+                healthMetrics(spacing: 6).activityText(size: 13)
             case .heartbeatLost:
+                leading(Text("No heartbeat")).fixedSize()
+                Spacer(minLength: 10)
                 clockAndDuration(context.state.lastHeartbeat, timeSince(context.state.lastHeartbeat))
+                    .multilineTextAlignment(.trailing)
             }
         }
         .foregroundStyle(context.statusColor)
@@ -107,8 +98,21 @@ private struct StatusRow: View {
         .activityBackgroundTint(.clear)
     }
 
-    private func clockAndDuration(_ date: Date, _ duration: Text) -> some View {
-        Text("\(clockTime(date, "HH:mm")) · \(duration)").multilineTextAlignment(.trailing)
+    private func leading(_ label: Text) -> some View {
+        HStack(spacing: 6) {
+            StatusIcon(context: context)
+            label
+        }
+    }
+
+    @ViewBuilder private func healthMetrics(spacing: CGFloat) -> some View {
+        if let health = context.state.health {
+            HealthMetrics(health: health, spacing: spacing)
+        }
+    }
+
+    private func clockAndDuration(_ date: Date, _ duration: Text) -> Text {
+        Text("\(clockTime(date, "HH:mm")) · \(duration)")
     }
 }
 
@@ -204,6 +208,7 @@ private func shortCount(_ count: Int) -> String {
         lastHeartbeat: .now,
         lastFix: .now,
         isTracking: false,
-        snoozedUntil: .now.addingTimeInterval(7450)
+        snoozedUntil: .now.addingTimeInterval(7450),
+        health: .init(steps: 21_100, kcal: 312, km: 5.4, flights: 8)
     )
 }
