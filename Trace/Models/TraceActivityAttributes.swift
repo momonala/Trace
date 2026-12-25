@@ -3,7 +3,7 @@ import Foundation
 
 struct TraceActivityAttributes: ActivityAttributes {
     struct ContentState: Codable, Hashable {
-        var lastHeartbeat: Date
+        var updatedAt: Date
         var lastFix: Date
         var isTracking: Bool
         var snoozedUntil: Date?

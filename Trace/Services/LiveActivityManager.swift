@@ -2,20 +2,18 @@ import ActivityKit
 import UIKit
 import WidgetKit
 
-/// Shows Trace's status on the Lock Screen. Each update expires shortly after the last successful
-/// heartbeat, or, while snoozed and not tracking, when the snooze ends. iOS then marks it stale and
-/// the widget changes the row, even if Trace is dead.
+/// Shows Trace's status on the Lock Screen. Each update expires a few minutes after it's made, or,
+/// while snoozed and not tracking, when the snooze ends. iOS then marks it stale and the widget
+/// changes the row, even if Trace is dead.
 @MainActor
 final class LiveActivityManager {
     static let shared = LiveActivityManager()
     private static let logger = LoggerUtil(category: "LiveActivityManager")
-    /// Matches the server's first alert (`ALERT_SCHEDULE_SEC` in incognita).
-    private static let heartbeatLostAfter: TimeInterval = 60
+    private static let assumedQuitAfter: TimeInterval = 4 * 60
 
     /// Nil until Trace is on screen, because iOS refuses to start an activity from the background.
     /// Until then, updates go to the one left by an earlier launch.
     private var current: Activity<TraceActivityAttributes>?
-    private var lastHeartbeat: Date?
 
     /// Persisted because a snooze usually comes just before Trace is quit.
     var snoozedUntil: Date? {
@@ -28,26 +26,21 @@ final class LiveActivityManager {
 
     private init() {}
 
-    func heartbeatSucceeded() async {
-        lastHeartbeat = Date()
-        await update()
-    }
-
-    /// Shows the latest tracking data. Does nothing once the heartbeat is lost, so new GPS fixes
-    /// can't hide that.
     func update() async {
-        guard let lastHeartbeat else { return }
-        let heartbeatLostAt = lastHeartbeat.addingTimeInterval(Self.heartbeatLostAfter)
-        let activeSnooze = snoozedUntil.flatMap { $0 > heartbeatLostAt ? $0 : nil }
-        let state = makeState(lastHeartbeat: lastHeartbeat, snoozedUntil: activeSnooze)
-        let expiry = state.isTracking ? heartbeatLostAt : activeSnooze ?? heartbeatLostAt
-        guard expiry > Date() else { return }
+        // Whole minutes, so an otherwise unchanged row is only sent once a minute.
+        let updatedAt = Date(timeIntervalSinceReferenceDate: (Date().timeIntervalSinceReferenceDate / 60).rounded(.down) * 60)
+        let assumedQuitAt = updatedAt.addingTimeInterval(Self.assumedQuitAfter)
+        let isTracking = LocationManager.shared.isTracking
+        let activeSnooze = snoozedUntil.flatMap { $0 > (isTracking ? assumedQuitAt : Date()) ? $0 : nil }
+        let state = makeState(updatedAt: updatedAt, snoozedUntil: activeSnooze)
+        let expiry = isTracking ? assumedQuitAt : activeSnooze ?? assumedQuitAt
 
         let content = ActivityContent(state: state, staleDate: expiry)
         if needsNewActivity {
             await start(with: content)
-        } else {
-            await (current ?? Activity.activities.first)?.update(content)
+        } else if let activity = current ?? Activity.activities.first,
+                  activity.content.state != state || activity.content.staleDate != expiry {
+            await activity.update(content)
         }
     }
 
@@ -76,12 +69,12 @@ final class LiveActivityManager {
         }
     }
 
-    private func makeState(lastHeartbeat: Date, snoozedUntil: Date?) -> TraceActivityAttributes.ContentState {
+    private func makeState(updatedAt: Date, snoozedUntil: Date?) -> TraceActivityAttributes.ContentState {
         let location = LocationManager.shared
         let health = HealthManager.shared
         return TraceActivityAttributes.ContentState(
-            lastHeartbeat: lastHeartbeat,
-            lastFix: location.currentLocation?.timestamp ?? lastHeartbeat,
+            updatedAt: updatedAt,
+            lastFix: location.currentLocation?.timestamp ?? updatedAt,
             isTracking: location.isTracking,
             snoozedUntil: snoozedUntil,
             health: health.isAvailable

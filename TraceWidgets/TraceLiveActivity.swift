@@ -18,8 +18,8 @@ struct TraceLiveActivity: Widget {
             } compactTrailing: {
                 Group {
                     switch context.status {
-                    case .heartbeatLost:
-                        timeSince(context.state.lastHeartbeat).foregroundStyle(context.statusColor)
+                    case .stopped:
+                        Text(clockTime(context.state.updatedAt, "HH:mm")).foregroundStyle(context.statusColor)
                     case .snoozed(let until):
                         timeUntil(until).foregroundStyle(context.statusColor)
                     case .live:
@@ -41,21 +41,21 @@ struct TraceLiveActivity: Widget {
 private enum Status {
     case live
     case snoozed(until: Date)
-    case heartbeatLost
+    case stopped
 }
 
 private extension ActivityContext {
     var status: Status {
-        guard let snoozedUntil = state.snoozedUntil else { return isStale ? .heartbeatLost : .live }
+        guard let snoozedUntil = state.snoozedUntil else { return isStale ? .stopped : .live }
         if state.isTracking { return isStale ? .snoozed(until: snoozedUntil) : .live }
-        return isStale ? .heartbeatLost : .snoozed(until: snoozedUntil)
+        return isStale ? .stopped : .snoozed(until: snoozedUntil)
     }
 
     var statusColor: Color {
         switch status {
-        case .live: state.isTracking ? .green : .red
+        case .live: state.isTracking ? .green : .white
         case .snoozed: .white
-        case .heartbeatLost: .red
+        case .stopped: .orange
         }
     }
 
@@ -63,7 +63,7 @@ private extension ActivityContext {
         switch status {
         case .live: state.isTracking ? "location.fill" : "location.slash.fill"
         case .snoozed: "zzz"
-        case .heartbeatLost: "heart.slash.fill"
+        case .stopped: "exclamationmark.circle.fill"
         }
     }
 }
@@ -79,16 +79,9 @@ private struct StatusRow: View {
                 Spacer(minLength: 10)
                 healthMetrics(spacing: 10)
             case .snoozed(let until):
-                leading(clockAndDuration(until, timeUntil(until)))
-                    .activityText(size: 13)
-                    .minimumScaleFactor(0.8)
-                Spacer(minLength: 8)
-                healthMetrics(spacing: 6).activityText(size: 13)
-            case .heartbeatLost:
-                leading(Text("No heartbeat")).fixedSize()
-                Spacer(minLength: 10)
-                clockAndDuration(context.state.lastHeartbeat, timeSince(context.state.lastHeartbeat))
-                    .multilineTextAlignment(.trailing)
+                compactRow(until, timeUntil(until))
+            case .stopped:
+                compactRow(context.state.updatedAt, timeSince(context.state.updatedAt), healthColor: .gray)
             }
         }
         .foregroundStyle(context.statusColor)
@@ -105,14 +98,20 @@ private struct StatusRow: View {
         }
     }
 
-    @ViewBuilder private func healthMetrics(spacing: CGFloat) -> some View {
-        if let health = context.state.health {
-            HealthMetrics(health: health, spacing: spacing)
-        }
+    @ViewBuilder private func compactRow(
+        _ date: Date, _ duration: Text, healthColor: Color = HealthMetrics.teal
+    ) -> some View {
+        leading(Text("\(clockTime(date, "HH:mm")) · \(duration)"))
+            .activityText(size: 13)
+            .minimumScaleFactor(0.8)
+        Spacer(minLength: 8)
+        healthMetrics(spacing: 6, color: healthColor).activityText(size: 13)
     }
 
-    private func clockAndDuration(_ date: Date, _ duration: Text) -> Text {
-        Text("\(clockTime(date, "HH:mm")) · \(duration)")
+    @ViewBuilder private func healthMetrics(spacing: CGFloat, color: Color = HealthMetrics.teal) -> some View {
+        if let health = context.state.health {
+            HealthMetrics(health: health, spacing: spacing, color: color)
+        }
     }
 }
 
@@ -125,9 +124,10 @@ private struct StatusIcon: View {
 }
 
 private struct HealthMetrics: View {
-    private static let teal = Color(red: 0.2, green: 0.78, blue: 0.82)
+    static let teal = Color(red: 0.2, green: 0.78, blue: 0.82)
     let health: TraceActivityAttributes.Health
     let spacing: CGFloat
+    var color = teal
 
     var body: some View {
         HStack(spacing: spacing) {
@@ -136,7 +136,7 @@ private struct HealthMetrics: View {
             metric("figure.run", String(format: "%.1f", health.km))
             metric("figure.stairs", "\(health.flights)")
         }
-        .foregroundStyle(Self.teal)
+        .foregroundStyle(color)
         .fixedSize()
     }
 
@@ -175,7 +175,7 @@ private func timeSince(_ date: Date) -> Text {
     )
 }
 
-/// Time left as "1h 4m", also counted by the system. Stops at "0m".
+/// Time left as "1h 4m". The system keeps it counting while the app isn't running. Stops at "0m".
 private func timeUntil(_ date: Date) -> Text {
     Text(.dateRange(endingAt: date), format: Date.ComponentsFormatStyle(style: .narrow, fields: [.hour, .minute]))
 }
@@ -199,13 +199,13 @@ private func shortCount(_ count: Int) -> String {
     TraceLiveActivity()
 } contentStates: {
     TraceActivityAttributes.ContentState(
-        lastHeartbeat: .now,
+        updatedAt: .now,
         lastFix: .now,
         isTracking: true,
         health: .init(steps: 21_100, kcal: 312, km: 5.4, flights: 8)
     )
     TraceActivityAttributes.ContentState(
-        lastHeartbeat: .now,
+        updatedAt: .now,
         lastFix: .now,
         isTracking: false,
         snoozedUntil: .now.addingTimeInterval(7450),

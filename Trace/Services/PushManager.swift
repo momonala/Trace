@@ -1,33 +1,36 @@
 import UIKit
 import UserNotifications
 
-/// Registers this phone for the server's heartbeat alerts and handles their Snooze buttons.
+/// Registers this phone for the server's heartbeat alerts, schedules the stationary prompt, and
+/// handles snoozing from either notification.
+@Observable
 @MainActor
 final class PushManager: NSObject {
     static let shared = PushManager()
     private static let logger = LoggerUtil(category: "PushManager")
     /// Must match the category the server sends (`apns.py` in incognita).
-    private static let heartbeatLostCategory = "HEARTBEAT_LOST"
+    private static let snoozableCategory = "HEARTBEAT_LOST"
     /// Must match the `apns-collapse-id` the server sends. iOS uses it as the notification's identifier.
     private static let heartbeatLostIdentifier = "heartbeat"
-    private static let snoozeHoursByAction = ["SNOOZE_1H": 1, "SNOOZE_8H": 8]
+    private static let stationaryIdentifier = "stationary"
+    private static let stationaryPromptDelay: TimeInterval = 5 * 60
+    static let snoozeHours = [1, 8]
+
+    /// Set when Trace is opened by tapping a heartbeat or stationary notification.
+    var isAskingToSnooze = false
 
     private let center = UNUserNotificationCenter.current()
 
     func register() {
-        let snoozeActions = Self.snoozeHoursByAction
-            .sorted { $0.value < $1.value }
-            .map {
-                UNNotificationAction(
-                    identifier: $0.key,
-                    title: "Snooze \($0.value) h",
-                    icon: UNNotificationActionIcon(systemImageName: "zzz")
-                )
-            }
-        center.setNotificationCategories([
-            UNNotificationCategory(
-                identifier: Self.heartbeatLostCategory, actions: snoozeActions, intentIdentifiers: []
+        let snoozeActions = Self.snoozeHours.map {
+            UNNotificationAction(
+                identifier: String($0),
+                title: "Snooze \($0) h",
+                icon: UNNotificationActionIcon(systemImageName: "zzz")
             )
+        }
+        center.setNotificationCategories([
+            UNNotificationCategory(identifier: Self.snoozableCategory, actions: snoozeActions, intentIdentifiers: [])
         ])
         center.delegate = self
         UIApplication.shared.registerForRemoteNotifications()
@@ -54,6 +57,31 @@ final class PushManager: NSObject {
         center.removeDeliveredNotifications(withIdentifiers: [Self.heartbeatLostIdentifier])
     }
 
+    /// Asks whether to snooze once the phone has stayed still for a while, unless alerts are snoozed until then.
+    func scheduleStationaryPrompt() async {
+        let promptDate = Date().addingTimeInterval(Self.stationaryPromptDelay)
+        if let snoozedUntil = SnoozeStore.snoozedUntil, snoozedUntil > promptDate { return }
+
+        let content = UNMutableNotificationContent()
+        content.title = "Stationary for 5 min"
+        content.body = "Snooze alerts?"
+        content.sound = .default
+        content.categoryIdentifier = Self.snoozableCategory
+        let trigger = UNTimeIntervalNotificationTrigger(timeInterval: Self.stationaryPromptDelay, repeats: false)
+        do {
+            try await center.add(
+                UNNotificationRequest(identifier: Self.stationaryIdentifier, content: content, trigger: trigger)
+            )
+        } catch {
+            Self.logger.error("Scheduling the stationary prompt failed: \(error.localizedDescription)")
+        }
+    }
+
+    func cancelStationaryPrompt() {
+        center.removePendingNotificationRequests(withIdentifiers: [Self.stationaryIdentifier])
+        center.removeDeliveredNotifications(withIdentifiers: [Self.stationaryIdentifier])
+    }
+
     func clearDeliveredAlerts() {
         center.removeAllDeliveredNotifications()
     }
@@ -67,9 +95,21 @@ final class PushManager: NSObject {
 
 extension PushManager: @preconcurrency UNUserNotificationCenterDelegate {
     func userNotificationCenter(
+        _ center: UNUserNotificationCenter, willPresent notification: UNNotification
+    ) async -> UNNotificationPresentationOptions {
+        notification.request.identifier == Self.stationaryIdentifier ? [.banner, .list, .sound] : []
+    }
+
+    func userNotificationCenter(
         _ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse
     ) async {
-        guard let hours = Self.snoozeHoursByAction[response.actionIdentifier] else { return }
+        let category = response.notification.request.content.categoryIdentifier
+        if response.actionIdentifier == UNNotificationDefaultActionIdentifier,
+           category == Self.snoozableCategory {
+            isAskingToSnooze = true
+            return
+        }
+        guard let hours = Int(response.actionIdentifier) else { return }
         do {
             try await ServerAPIManager.shared.snoozeAlerts(minutes: hours * 60)
         } catch {

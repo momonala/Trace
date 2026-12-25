@@ -279,6 +279,7 @@ struct ContentView: View {
     @Environment(\.verticalSizeClass) private var verticalSizeClass
     @State private var locationManager = LocationManager.shared
     @State private var fileManager = ServerAPIManager.shared
+    @State private var pushManager = PushManager.shared
     @State private var selectedTab = 0
     @State private var region = MKCoordinateRegion(
         center: CLLocationCoordinate2D(latitude: 52.507328, longitude: 13.393625),
@@ -373,7 +374,8 @@ struct ContentView: View {
         }
     }
 
-    private func snooze(minutes: Int, until wakeTime: String) {
+    private func snooze(minutes: Int) {
+        let wakeTime = Date().addingTimeInterval(Double(minutes) * 60).formatted(date: .omitted, time: .shortened)
         Task {
             do {
                 try await fileManager.snoozeAlerts(minutes: minutes)
@@ -503,9 +505,9 @@ struct ContentView: View {
             .sensoryFeedback(.success, trigger: uploadSuccessCount)
             .sensoryFeedback(.error, trigger: errorToastCount)
             .sheet(isPresented: $showSnoozeSheet) {
-                SnoozeSheet { minutes, wakeTime in
+                SnoozeSheet { minutes in
                     showSnoozeSheet = false
-                    snooze(minutes: minutes, until: wakeTime)
+                    snooze(minutes: minutes)
                 }
             }
             .tabItem {
@@ -540,6 +542,15 @@ struct ContentView: View {
             Task { await PushManager.shared.requestPermission() }
             Task { await locationManager.loadTodayPath() }
         }
+        .alert("Snooze alerts?", isPresented: $pushManager.isAskingToSnooze) {
+            ForEach(PushManager.snoozeHours, id: \.self) { hours in
+                Button("Snooze \(hours) h") {
+                    selectedTab = 0
+                    snooze(minutes: hours * 60)
+                }
+            }
+            Button("Not now", role: .cancel) {}
+        }
         .onChange(of: selectedTab) { _, tab in
             OrientationLock.apply(orientationMask(for: tab))
         }
@@ -566,7 +577,7 @@ struct ContentView: View {
 
 private struct SnoozeSheet: View {
     @Environment(\.verticalSizeClass) private var verticalSizeClass
-    let onConfirm: (_ minutes: Int, _ wakeTime: String) -> Void
+    let onConfirm: (_ minutes: Int) -> Void
 
     @State private var wakeTime = Date().addingTimeInterval(3600)
 
@@ -608,7 +619,7 @@ private struct SnoozeSheet: View {
                 .frame(height: isLandscape ? 100 : 130)
                 .clipped()
 
-            Button(action: { onConfirm(minutesUntilWakeTime(), wakeTimeLabel) }) {
+            Button(action: { onConfirm(minutesUntilWakeTime()) }) {
                 Text("Snooze until \(wakeTimeLabel) (\(durationLabel))")
                     .font(.headline)
                     .monospacedDigit()

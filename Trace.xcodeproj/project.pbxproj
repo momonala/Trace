@@ -10,6 +10,7 @@
 		12CC329D2DDCB987007B670C /* WidgetKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 12CC326B2DDCB121007B670C /* WidgetKit.framework */; };
 		12CC329E2DDCB987007B670C /* SwiftUI.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 12CC326D2DDCB121007B670C /* SwiftUI.framework */; };
 		12CC32AB2DDCB989007B670C /* TraceWidgetsExtension.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 12CC329C2DDCB987007B670C /* TraceWidgetsExtension.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		12E5A0012F10C0DE00A1B2C3 /* TraceNotificationService.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 12E5A0032F10C0DE00A1B2C3 /* TraceNotificationService.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -19,6 +20,13 @@
 			proxyType = 1;
 			remoteGlobalIDString = 12CC329B2DDCB987007B670C;
 			remoteInfo = TraceWidgetsExtension;
+		};
+		12E5A0022F10C0DE00A1B2C3 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 126BBA862DAFA85A00749295 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 12E5A0072F10C0DE00A1B2C3;
+			remoteInfo = TraceNotificationService;
 		};
 /* End PBXContainerItemProxy section */
 
@@ -30,6 +38,7 @@
 			dstSubfolderSpec = 13;
 			files = (
 				12CC32AB2DDCB989007B670C /* TraceWidgetsExtension.appex in Embed Foundation Extensions */,
+				12E5A0012F10C0DE00A1B2C3 /* TraceNotificationService.appex in Embed Foundation Extensions */,
 			);
 			name = "Embed Foundation Extensions";
 			runOnlyForDeploymentPostprocessing = 0;
@@ -41,6 +50,7 @@
 		12CC326B2DDCB121007B670C /* WidgetKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = WidgetKit.framework; path = System/Library/Frameworks/WidgetKit.framework; sourceTree = SDKROOT; };
 		12CC326D2DDCB121007B670C /* SwiftUI.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = SwiftUI.framework; path = System/Library/Frameworks/SwiftUI.framework; sourceTree = SDKROOT; };
 		12CC329C2DDCB987007B670C /* TraceWidgetsExtension.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = TraceWidgetsExtension.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		12E5A0032F10C0DE00A1B2C3 /* TraceNotificationService.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = TraceNotificationService.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
@@ -57,6 +67,13 @@
 				Info.plist,
 			);
 			target = 12CC329B2DDCB987007B670C /* TraceWidgetsExtension */;
+		};
+		12E5A0042F10C0DE00A1B2C3 /* Exceptions for "TraceNotificationService" folder in "TraceNotificationService" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				Info.plist,
+			);
+			target = 12E5A0072F10C0DE00A1B2C3 /* TraceNotificationService */;
 		};
 		12F1A0B12EF0C0DE00A1B2C3 /* Exceptions for "Trace" folder in "TraceWidgetsExtension" target */ = {
 			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
@@ -86,6 +103,14 @@
 			path = TraceWidgets;
 			sourceTree = "<group>";
 		};
+		12E5A0052F10C0DE00A1B2C3 /* TraceNotificationService */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (
+				12E5A0042F10C0DE00A1B2C3 /* Exceptions for "TraceNotificationService" folder in "TraceNotificationService" target */,
+			);
+			path = TraceNotificationService;
+			sourceTree = "<group>";
+		};
 /* End PBXFileSystemSynchronizedRootGroup section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -105,6 +130,13 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		12E5A0062F10C0DE00A1B2C3 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -113,6 +145,7 @@
 			children = (
 				126BBA902DAFA85A00749295 /* Trace */,
 				12CC329F2DDCB987007B670C /* TraceWidgets */,
+				12E5A0052F10C0DE00A1B2C3 /* TraceNotificationService */,
 				12CC326A2DDCB121007B670C /* Frameworks */,
 				126BBA8F2DAFA85A00749295 /* Products */,
 			);
@@ -123,6 +156,7 @@
 			children = (
 				126BBA8E2DAFA85A00749295 /* Trace.app */,
 				12CC329C2DDCB987007B670C /* TraceWidgetsExtension.appex */,
+				12E5A0032F10C0DE00A1B2C3 /* TraceNotificationService.appex */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -152,6 +186,7 @@
 			);
 			dependencies = (
 				12CC32AA2DDCB989007B670C /* PBXTargetDependency */,
+				12E5A00A2F10C0DE00A1B2C3 /* PBXTargetDependency */,
 			);
 			fileSystemSynchronizedGroups = (
 				126BBA902DAFA85A00749295 /* Trace */,
@@ -185,6 +220,28 @@
 			productReference = 12CC329C2DDCB987007B670C /* TraceWidgetsExtension.appex */;
 			productType = "com.apple.product-type.app-extension";
 		};
+		12E5A0072F10C0DE00A1B2C3 /* TraceNotificationService */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 12E5A00D2F10C0DE00A1B2C3 /* Build configuration list for PBXNativeTarget "TraceNotificationService" */;
+			buildPhases = (
+				12E5A0092F10C0DE00A1B2C3 /* Sources */,
+				12E5A0062F10C0DE00A1B2C3 /* Frameworks */,
+				12E5A0082F10C0DE00A1B2C3 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				12E5A0052F10C0DE00A1B2C3 /* TraceNotificationService */,
+			);
+			name = TraceNotificationService;
+			packageProductDependencies = (
+			);
+			productName = TraceNotificationService;
+			productReference = 12E5A0032F10C0DE00A1B2C3 /* TraceNotificationService.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -199,6 +256,9 @@
 						CreatedOnToolsVersion = 16.2;
 					};
 					12CC329B2DDCB987007B670C = {
+						CreatedOnToolsVersion = 16.2;
+					};
+					12E5A0072F10C0DE00A1B2C3 = {
 						CreatedOnToolsVersion = 16.2;
 					};
 				};
@@ -219,6 +279,7 @@
 			targets = (
 				126BBA8D2DAFA85A00749295 /* Trace */,
 				12CC329B2DDCB987007B670C /* TraceWidgetsExtension */,
+				12E5A0072F10C0DE00A1B2C3 /* TraceNotificationService */,
 			);
 		};
 /* End PBXProject section */
@@ -232,6 +293,13 @@
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 		12CC329A2DDCB987007B670C /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		12E5A0082F10C0DE00A1B2C3 /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -255,6 +323,13 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		12E5A0092F10C0DE00A1B2C3 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
@@ -262,6 +337,11 @@
 			isa = PBXTargetDependency;
 			target = 12CC329B2DDCB987007B670C /* TraceWidgetsExtension */;
 			targetProxy = 12CC32A92DDCB989007B670C /* PBXContainerItemProxy */;
+		};
+		12E5A00A2F10C0DE00A1B2C3 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 12E5A0072F10C0DE00A1B2C3 /* TraceNotificationService */;
+			targetProxy = 12E5A0022F10C0DE00A1B2C3 /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
 
@@ -487,6 +567,31 @@
 			};
 			name = Debug;
 		};
+		12E5A00B2F10C0DE00A1B2C3 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = 52K2BR328Z;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = TraceNotificationService/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = TraceNotificationService;
+				INFOPLIST_KEY_NSHumanReadableCopyright = "";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 1.11.2;
+				PRODUCT_BUNDLE_IDENTIFIER = org.mnalavadi.Trace.TraceNotificationService;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
 		12CC32AF2DDCB989007B670C /* Release */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
@@ -507,6 +612,31 @@
 				);
 				MARKETING_VERSION = 1.11.2;
 				PRODUCT_BUNDLE_IDENTIFIER = org.mnalavadi.Trace.TraceWidgets;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+		12E5A00C2F10C0DE00A1B2C3 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = 52K2BR328Z;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = TraceNotificationService/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = TraceNotificationService;
+				INFOPLIST_KEY_NSHumanReadableCopyright = "";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 1.11.2;
+				PRODUCT_BUNDLE_IDENTIFIER = org.mnalavadi.Trace.TraceNotificationService;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;
 				SWIFT_EMIT_LOC_STRINGS = YES;
@@ -541,6 +671,15 @@
 			buildConfigurations = (
 				12CC32AE2DDCB989007B670C /* Debug */,
 				12CC32AF2DDCB989007B670C /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		12E5A00D2F10C0DE00A1B2C3 /* Build configuration list for PBXNativeTarget "TraceNotificationService" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				12E5A00B2F10C0DE00A1B2C3 /* Debug */,
+				12E5A00C2F10C0DE00A1B2C3 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;

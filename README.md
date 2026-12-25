@@ -25,7 +25,9 @@ graph LR
         GPS --> CD[("CoreData")]
         CD --> GT["Ghost trail"]
         HK["HealthKit"]
-        HB["Heartbeat"] --> LA["Live Activity"]
+        GPS --> LA["Live Activity"]
+        HK --> LA
+        HB["Heartbeat"] --> LA
     end
     subgraph server["Incognita"]
         API["Data API"]
@@ -62,19 +64,22 @@ Replay shows where you were at any time of a chosen day. It estimates positions 
 
 ### Live Activity
 
-Trace updates the Live Activity on every GPS fix, heartbeat, health refresh, and start or stop of tracking. Each update expires shortly after the last successful heartbeat. When it does, iOS switches to a lost-heartbeat message by itself, even if Trace is dead or the phone has no signal. The expiry should match the first alert in Incognita's `ALERT_SCHEDULE_SEC`.
+Trace updates the Live Activity on every GPS fix, heartbeat, health refresh, and start or stop of tracking. Unless alerts are snoozed, each update expires a few minutes after it's made. If Trace dies, iOS then turns the row amber and shows the time of the last update, how long ago that was, and the last health totals in grey. Losing signal doesn't do this.
 
 Health totals refresh every minute, in the background too, and right after you unlock the phone. iOS blocks HealthKit while the phone is locked, so the totals pause until then.
 
 While alerts are snoozed, the Live Activity shows the snooze's end time and time left next to the health totals, unless Trace is tracking. If Trace quits while tracking, the time left replaces the tracking row but can't change again when the snooze ends, because iOS allows one scheduled change per update. A snooze that outlasts the 8-hour limit below can leave the row out of date or missing.
 
-iOS ends a Live Activity after 8 hours and doesn't let Trace start one from the background. Opening Trace starts a new one once a heartbeat gets through.
+iOS ends a Live Activity after 8 hours and doesn't let Trace start one from the background. Opening Trace starts a new one.
 
 ### Heartbeat alerts
 
 When heartbeats stop, Incognita's watchdog shows one push notification and silently updates its downtime every minute, with a sound at a few set times. It sets the schedule, quiet hours and wording. Trace removes the notification when a heartbeat gets through.
 
-- **Snooze:** use the notification's buttons or the moon button on the Live map. After a force-quit, the notification's buttons also restart tracking, because iOS launches Trace to handle them. To keep Trace off, snooze from the map before quitting. The Lock Screen button shows a Zzz icon until the snooze ends.
+If you dismiss the notification, the next update shows it again, without a sound. `TraceNotificationService` does this: iOS runs it for each silent update, even when Trace is dead. After the first day of downtime the server only updates hourly.
+
+- **Stationary prompt:** five minutes after a trip ends, Trace asks whether to snooze. Setting off again or snoozing cancels it. Only recognised movement (walking, running, cycling, driving) counts as a trip, so picking up the phone doesn't trigger it. The phone schedules it itself, so it needs no signal.
+- **Snooze:** tap either notification to open Trace and choose, or use its buttons or the moon button on the Live map. After a force-quit, the notification's buttons also restart tracking, because iOS launches Trace to handle them. To keep Trace off, snooze from the map before quitting. The Lock Screen button shows a Zzz icon until the snooze ends.
 - **Push host:** Trace is development-signed, so Incognita uses Apple's sandbox push host. A TestFlight build needs the production host and `aps-environment` set to `production`.
 
 ### Orientation
@@ -99,6 +104,7 @@ The server's endpoints and payloads are in [Incognita's README](https://github.c
 | `Trace/Models/` | Data types, plus path processing for the ghost trail and Replay |
 | `Trace/ContentView.swift` | The Live map and the tab bar |
 | `Trace/Views/` | The Replay, Stats and Settings tabs |
+| `TraceNotificationService/` | Shows a dismissed heartbeat notification again |
 | `TraceWidgets/` | Lock Screen button and Live Activity design |
 
 `TraceActivityAttributes.swift` and `SnoozeStore.swift` in `Trace/Models/` are compiled into both the app and the widget extension. They share the snooze through the App Group `group.org.mnalavadi.Trace`.

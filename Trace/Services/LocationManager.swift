@@ -16,6 +16,9 @@ enum MotionType: String {
     }
 
     var isMoving: Bool { self != .stationary }
+
+    /// Stricter than `isMoving`: CoreMotion often reports `unknown` when the phone is just picked up.
+    var isTravelling: Bool { isMoving && self != .unknown }
 }
 
 private enum TrackingState {
@@ -67,10 +70,12 @@ class LocationManager: NSObject {
         didSet {
             guard oldValue.usesContinuousGPS != trackingState.usesContinuousGPS else { return }
             applyGPSMode()
+            if !isTracking { scheduleStationaryPromptAfterTrip() }
             Task { await LiveActivityManager.shared.update() }
         }
     }
     private var pendingTransition: Task<Void, Never>?
+    private var hasTravelledSincePrompt = false
 
     private override init() {
         let savedAccuracy = UserDefaults.standard.double(forKey: "minimumAccuracy")
@@ -180,6 +185,7 @@ class LocationManager: NSObject {
             guard motionType != self.currentMotionType else { return }
             self.currentMotionType = motionType
             self.handleMotionTypeChange(motionType)
+            self.recordTravel()
         }
     }
 
@@ -233,6 +239,7 @@ class LocationManager: NSObject {
             try? await Task.sleep(for: .seconds(delay))
             guard !Task.isCancelled else { return }
             self?.completePendingTransition()
+            self?.recordTravel()
         }
     }
 
@@ -252,6 +259,18 @@ class LocationManager: NSObject {
 
     func requestPermissions() {
         locationManager.requestAlwaysAuthorization()
+    }
+
+    private func recordTravel() {
+        guard isTracking, currentMotionType.isTravelling else { return }
+        hasTravelledSincePrompt = true
+        PushManager.shared.cancelStationaryPrompt()
+    }
+
+    private func scheduleStationaryPromptAfterTrip() {
+        guard hasTravelledSincePrompt else { return }
+        hasTravelledSincePrompt = false
+        Task { await PushManager.shared.scheduleStationaryPrompt() }
     }
 
     private func applyGPSMode() {
