@@ -1,4 +1,5 @@
 import Foundation
+import MapKit
 import CoreData
 
 enum HealthUploadError: Error, LocalizedError {
@@ -546,6 +547,34 @@ class ServerAPIManager {
         }
         Self.logger.info("Coordinates fetched for \(dayKey): \(payload.count) points")
         return payload.paths
+    }
+
+    func fetchAreaTrips(in rect: MKMapRect, allowLarge: Bool) async throws -> AreaTrips {
+        let area = rect.intersection(.world)
+        let northWest = area.origin.coordinate
+        let southEast = MKMapPoint(x: area.maxX, y: area.maxY).coordinate
+        var components = URLComponents(string: "\(coordinatesEndpoint)/area")
+        components?.queryItems = [
+            URLQueryItem(name: "min_lat", value: String(southEast.latitude)),
+            URLQueryItem(name: "max_lat", value: String(northWest.latitude)),
+            URLQueryItem(name: "min_lon", value: String(northWest.longitude)),
+            URLQueryItem(name: "max_lon", value: String(southEast.longitude)),
+            URLQueryItem(name: "allow_large", value: String(allowLarge)),
+        ]
+        guard let url = components?.url else { throw URLError(.badURL) }
+
+        let (data, response) = try await URLSession.shared.data(for: APITokenStore.authorizedRequest(url))
+        guard let http = response as? HTTPURLResponse, (200...299).contains(http.statusCode) else {
+            let code = (response as? HTTPURLResponse)?.statusCode ?? 0
+            throw NSError(
+                domain: "com.trace",
+                code: code,
+                userInfo: [NSLocalizedDescriptionKey: "Area request failed (HTTP \(code))"]
+            )
+        }
+        let trips = try await Task.detached { try JSONDecoder().decode(AreaTrips.self, from: data) }.value
+        Self.logger.info("Area fetched: \(trips.tripCount) trips, \(trips.pointCount) points")
+        return trips
     }
 
     func fetchMotionStatsRange(days: Int) async throws -> [MotionStats] {

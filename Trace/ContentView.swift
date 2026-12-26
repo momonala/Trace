@@ -101,28 +101,21 @@ final class GhostHighlightRenderer: MKOverlayRenderer {
     }
 }
 
+/// Gives SwiftUI the map's true visible area; `region` is only what was last asked for.
+final class MapViewport {
+    fileprivate weak var mapView: MKMapView?
+
+    var visibleRect: MKMapRect? { mapView?.visibleMapRect }
+}
+
 // Custom Map View
 struct MapView: UIViewRepresentable {
-    private static let logger = LoggerUtil(category: "MapView")
-
     @Binding var region: MKCoordinateRegion
     @Binding var isTrackingEnabled: Bool
-    let paths: [[MapCoordinate]]
+    let viewport: MapViewport
+    let loadedPaths: MKMultiPolyline?
     let todayPath: [[CLLocationCoordinate2D]]
-    let lookbackDays: Double
-    
-    private func calculatePathsHash() -> Int {
-        let pointCount = paths.reduce(0) { $0 + $1.count }
-        guard pointCount > 0, let first = paths.first?.first, let last = paths.last?.last else { return 0 }
 
-        return pointCount
-            + Int(first.latitude * 1_000_000)
-            + Int(first.longitude * 1_000_000)
-            + Int(last.latitude * 1_000_000)
-            + Int(last.longitude * 1_000_000)
-            + Int(lookbackDays * 10_000)
-    }
-    
     private func todayPathSignature() -> Int {
         var hasher = Hasher()
         hasher.combine(todayPath.reduce(0) { $0 + $1.count })
@@ -135,6 +128,7 @@ struct MapView: UIViewRepresentable {
         let mapView = MKMapView()
         mapView.delegate = context.coordinator
         mapView.showsUserLocation = true
+        viewport.mapView = mapView
         return mapView
     }
     
@@ -165,38 +159,19 @@ struct MapView: UIViewRepresentable {
             }
         }
 
-        // Server-fetched paths — only redraw when data changes
-        let currentHash = calculatePathsHash()
-        if context.coordinator.lastCoordinatesHash != currentHash {
-            context.coordinator.lastCoordinatesHash = currentHash
-
-            // Remove old server polylines, leave ghost trail in place
-            view.overlays.filter { !($0 is GhostPolyline) && !($0 is GhostHighlightOverlay) }.forEach { view.removeOverlay($0) }
-
-            var validPathsCount = 0
-            var totalPoints = 0
-            for path in paths {
-                guard path.count >= 2 else { continue }
-                let coordinates = path.map { CLLocationCoordinate2D(latitude: $0.latitude, longitude: $0.longitude) }
-                view.addOverlay(MKPolyline(coordinates: coordinates, count: coordinates.count))
-                validPathsCount += 1
-                totalPoints += coordinates.count
-            }
-
-            Self.logger.info("Plotting \(totalPoints) points in \(validPathsCount) paths")
-
-            if !paths.isEmpty, validPathsCount == 0 {
-                Self.logger.warning("Received \(paths.count) paths, but none had enough points to render")
-            }
+        if context.coordinator.loadedPaths !== loadedPaths {
+            if let previous = context.coordinator.loadedPaths { view.removeOverlay(previous) }
+            if let loadedPaths { view.addOverlay(loadedPaths) }
+            context.coordinator.loadedPaths = loadedPaths
         }
     }
-    
+
     func makeCoordinator() -> Coordinator {
         Coordinator(region: $region, isTrackingEnabled: $isTrackingEnabled)
     }
 
     class Coordinator: NSObject, MKMapViewDelegate {
-        var lastCoordinatesHash: Int = 0
+        var loadedPaths: MKMultiPolyline?
         var lastTodaySignature: Int = 0
         var isUserInteracting = false
         private var regionBinding: Binding<MKCoordinateRegion>
@@ -263,8 +238,8 @@ struct MapView: UIViewRepresentable {
                 renderer.lineWidth = TraceStyle.trackDimWidth
                 return renderer
             }
-            if let polyline = overlay as? MKPolyline {
-                let renderer = MKPolylineRenderer(polyline: polyline)
+            if let paths = overlay as? MKMultiPolyline {
+                let renderer = MKMultiPolylineRenderer(multiPolyline: paths)
                 renderer.strokeColor = TraceStyle.trackTravelled
                 renderer.lineWidth = TraceStyle.trackTravelledWidth
                 return renderer
@@ -287,7 +262,10 @@ struct ContentView: View {
     )
     @State private var isMapTrackingEnabled = false
     @State private var hasAutoFocusedOnStartup = false
+    @State private var mapViewport = MapViewport()
     @State private var mapOverlay = MapOverlay.hidden
+    @AppStorage(MapDrawMode.storageKey) private var drawMode = MapDrawMode.recent
+    @State private var largeArea: LargeArea?
     @State private var toasts: [Toast] = []
     @State private var motionStatsLoad: MotionStatsLoad?
     @State private var motionStatsTask: Task<Void, Never>?
@@ -300,7 +278,7 @@ struct ContentView: View {
 
     /// Portrait keeps the column at its historical proportional position. Landscape returns nil,
     /// which turns the leading spacer flexible and pins the column to the bottom-right — a 0.39
-    /// offset plus five 44pt buttons overflows a 390pt-tall screen and clips the last two.
+    /// offset plus six 44pt buttons overflows a 390pt-tall screen and clips the last two.
     private var fabColumnTopOffset: CGFloat? {
         isLandscape ? nil : UIScreen.main.bounds.height * 0.39
     }
@@ -332,20 +310,55 @@ struct ContentView: View {
         }
     }
 
-    private func refreshMap() {
-        if case .shown = mapOverlay {
+    private func toggleMapPaths() {
+        if mapOverlay.isShown {
             setMapOverlay(.hidden)
             return
         }
+        switch drawMode {
+        case .recent:
+            loadRecentPaths()
+        case .area:
+            guard let visibleRect = mapViewport.visibleRect else { return }
+            loadArea(visibleRect, allowLarge: false)
+        }
+    }
+
+    private func loadRecentPaths() {
         setMapOverlay(.loading)
         Task {
             do {
-                setMapOverlay(.shown(try await locationManager.fetchMapPaths()))
+                let paths = try await locationManager.fetchMapPaths()
+                setMapOverlay(.shown(multiPolyline(paths.map { path in
+                    path.map { CLLocationCoordinate2D(latitude: $0.latitude, longitude: $0.longitude) }
+                })))
             } catch {
                 setMapOverlay(.hidden)
                 show(.refreshFailed(error))
             }
         }
+    }
+
+    private func loadArea(_ area: MKMapRect, allowLarge: Bool) {
+        setMapOverlay(.loading)
+        Task {
+            do {
+                let trips = try await fileManager.fetchAreaTrips(in: area, allowLarge: allowLarge)
+                if let paths = trips.paths {
+                    setMapOverlay(.shown(multiPolyline(paths)))
+                } else {
+                    setMapOverlay(.hidden)
+                    largeArea = LargeArea(rect: area, trips: trips)
+                }
+            } catch {
+                setMapOverlay(.hidden)
+                show(.refreshFailed(error))
+            }
+        }
+    }
+
+    private func multiPolyline(_ paths: [[CLLocationCoordinate2D]]) -> MKMultiPolyline {
+        MKMultiPolyline(paths.map { MKPolyline(coordinates: $0, count: $0.count) })
     }
 
     private func setMapOverlay(_ overlay: MapOverlay) {
@@ -425,9 +438,9 @@ struct ContentView: View {
                 MapView(
                     region: $region,
                     isTrackingEnabled: $isMapTrackingEnabled,
-                    paths: mapOverlay.paths,
-                    todayPath: locationManager.todayPath,
-                    lookbackDays: locationManager.lookbackDays
+                    viewport: mapViewport,
+                    loadedPaths: mapOverlay.paths,
+                    todayPath: locationManager.todayPath
                 )
                 .edgesIgnoringSafeArea(.all)
 
@@ -450,7 +463,7 @@ struct ContentView: View {
                         .frame(height: fabColumnTopOffset)
                     HStack {
                         Spacer()
-                        VStack(spacing: 12) {
+                        VStack(spacing: isLandscape ? 6 : 12) {
                             Button(action: focusOnCurrentLocation) {
                                 MapFloatingButton(isBusy: false) {
                                     Image(systemName: "location.fill")
@@ -464,12 +477,21 @@ struct ContentView: View {
                                 action: uploadFiles
                             )
 
-                            Button(action: refreshMap) {
+                            Button(action: toggleMapPaths) {
                                 MapFloatingButton(isBusy: mapOverlay.isLoading) {
-                                    Image(systemName: mapOverlay.isShown ? "xmark" : "arrow.clockwise")
+                                    Image(systemName: mapOverlay.isShown ? "xmark" : drawMode.icon)
                                         .foregroundColor(.white)
                                         .contentTransition(.symbolEffect(.replace))
                                 }
+                            }
+                            .contentShape(.contextMenuPreview, Circle())
+                            .contextMenu {
+                                Picker("Draw", selection: $drawMode) {
+                                    ForEach(MapDrawMode.allCases, id: \.self) { mode in
+                                        Label(mode.label, systemImage: mode.icon)
+                                    }
+                                }
+                                .pickerStyle(.inline)
                             }
                             .allowsHitTesting(!mapOverlay.isLoading)
 
@@ -504,6 +526,10 @@ struct ContentView: View {
             }
             .sensoryFeedback(.success, trigger: uploadSuccessCount)
             .sensoryFeedback(.error, trigger: errorToastCount)
+            .alert(largeArea?.title ?? "", item: $largeArea) { area in
+                Button("Load") { loadArea(area.rect, allowLarge: true) }
+                Button("Cancel", role: .cancel) {}
+            }
             .sheet(isPresented: $showSnoozeSheet) {
                 SnoozeSheet { minutes in
                     showSnoozeSheet = false
@@ -1054,10 +1080,10 @@ private enum MotionStatsLoad {
 private enum MapOverlay {
     case hidden
     case loading
-    case shown([[MapCoordinate]])
+    case shown(MKMultiPolyline)
 
-    var paths: [[MapCoordinate]] {
-        guard case .shown(let paths) = self else { return [] }
+    var paths: MKMultiPolyline? {
+        guard case .shown(let paths) = self else { return nil }
         return paths
     }
 
@@ -1066,9 +1092,15 @@ private enum MapOverlay {
         return true
     }
 
-    var isShown: Bool {
-        guard case .shown = self else { return false }
-        return true
+    var isShown: Bool { paths != nil }
+}
+
+private struct LargeArea {
+    let rect: MKMapRect
+    let trips: AreaTrips
+
+    var title: String {
+        "\(trips.tripCount.formatted()) trips · \(trips.pointCount.formatted(.number.notation(.compactName))) points"
     }
 }
 

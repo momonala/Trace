@@ -35,7 +35,7 @@ graph LR
     end
     CD -- GPS points --> API
     HK -- health samples --> API
-    API -- "past paths, daily stats" --> UI["Live, Replay and Stats tabs"]
+    API -- "past paths, area history, daily stats" --> UI["Live, Replay and Stats tabs"]
     HB --> WD
     WD -- "push alert when heartbeats stop" --> UI
 ```
@@ -57,6 +57,10 @@ HealthKit samples upload incrementally: each sync sends everything added since t
 The Live map draws today's path from the points on the phone, without calling the server. `TodayTrail` repeats the segmenting and simplifying in Incognita's `gps_trips_renderer.py` so the trail matches Replay. Change both together, constants included.
 
 After a reinstall the trail starts empty; it doesn't backfill from the server.
+
+### Area history
+
+Hold the draw button on the Live map to choose what it draws: recent paths, or every trip that ever crossed the visible part of the map (zoom to change the area). Tap it to draw, and again to clear. If there is a lot to draw, Trace shows the trip and point counts and asks first. Incognita sets that limit (`AREA_POINT_LIMIT`).
 
 ### Replay
 
