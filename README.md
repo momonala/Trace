@@ -7,7 +7,7 @@ Trace is a personal iOS app that records GPS all day without draining the batter
 You need Xcode with the iOS 26 SDK, a paid Apple Developer account (for push notifications), and a running Incognita server.
 
 1. Set `baseURL` in `Trace/Services/ServerAPIManager.swift` to your server.
-2. Build and install on the iPhone. The script is a wrapper around the separate iOS-App-Deploy project; without it, open `Trace.xcodeproj` and run the `Trace` scheme.
+2. Build and install on the iPhone. The script calls `ios-deploy` from the separate iOS-App-Deploy project; without it, open `Trace.xcodeproj` and run the `Trace` scheme.
    ```bash
    ./scripts/deploy.sh
    ```
