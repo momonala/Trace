@@ -1,8 +1,8 @@
 import UIKit
 import UserNotifications
 
-/// Registers this phone for the server's heartbeat alerts, schedules the stationary prompt, and
-/// handles snoozing from either notification.
+/// Registers this phone for the server's heartbeat alerts, posts the stationary and home prompts, and
+/// handles snoozing from the notifications.
 @Observable
 @MainActor
 final class PushManager: NSObject {
@@ -13,11 +13,14 @@ final class PushManager: NSObject {
     /// Must match the `apns-collapse-id` the server sends. iOS uses it as the notification's identifier.
     private static let heartbeatLostIdentifier = "heartbeat"
     private static let stationaryIdentifier = "stationary"
+    private static let homeIdentifier = "home"
     private static let stationaryPromptDelay: TimeInterval = 5 * 60
     static let snoozeHours = [1, 8]
 
     /// Set when Trace is opened by tapping a heartbeat or stationary notification.
     var isAskingToSnooze = false
+    /// Set when Trace is opened by tapping the home prompt.
+    var isAskingToSnoozeForNight = false
 
     private let center = UNUserNotificationCenter.current()
 
@@ -57,8 +60,23 @@ final class PushManager: NSObject {
         center.removeDeliveredNotifications(withIdentifiers: [Self.heartbeatLostIdentifier])
     }
 
+    /// Replaces the stationary prompt, which arriving home would otherwise also trigger.
+    func promptHomeForTheNight() async {
+        cancelStationaryPrompt()
+        let content = UNMutableNotificationContent()
+        content.title = "Home for the day?"
+        content.body = "Snooze alerts?"
+        content.sound = .default
+        do {
+            try await center.add(UNNotificationRequest(identifier: Self.homeIdentifier, content: content, trigger: nil))
+        } catch {
+            Self.logger.error("Posting the home prompt failed: \(error.localizedDescription)")
+        }
+    }
+
     /// Asks whether to snooze once the phone has stayed still for a while, unless alerts are snoozed until then.
     func scheduleStationaryPrompt() async {
+        if HomeMonitor.shared.isAtHome, HomeMonitor.shared.hasPrompted(on: Date()) { return }
         let promptDate = Date().addingTimeInterval(Self.stationaryPromptDelay)
         if let snoozedUntil = SnoozeStore.snoozedUntil, snoozedUntil > promptDate { return }
 
@@ -97,12 +115,17 @@ extension PushManager: @preconcurrency UNUserNotificationCenterDelegate {
     func userNotificationCenter(
         _ center: UNUserNotificationCenter, willPresent notification: UNNotification
     ) async -> UNNotificationPresentationOptions {
-        notification.request.identifier == Self.stationaryIdentifier ? [.banner, .list, .sound] : []
+        [Self.stationaryIdentifier, Self.homeIdentifier].contains(notification.request.identifier)
+            ? [.banner, .list, .sound] : []
     }
 
     func userNotificationCenter(
         _ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse
     ) async {
+        if response.notification.request.identifier == Self.homeIdentifier {
+            isAskingToSnoozeForNight = response.actionIdentifier == UNNotificationDefaultActionIdentifier
+            return
+        }
         let category = response.notification.request.content.categoryIdentifier
         if response.actionIdentifier == UNNotificationDefaultActionIdentifier,
            category == Self.snoozableCategory {

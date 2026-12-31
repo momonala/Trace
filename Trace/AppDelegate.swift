@@ -15,6 +15,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         _ = LocationManager.shared
         PushManager.shared.register()
         HealthManager.shared.startAutoRefresh()
+        _ = HomeMonitor.shared
         return true
     }
 

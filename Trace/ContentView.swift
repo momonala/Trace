@@ -269,7 +269,7 @@ struct ContentView: View {
     @State private var toasts: [Toast] = []
     @State private var motionStatsLoad: MotionStatsLoad?
     @State private var motionStatsTask: Task<Void, Never>?
-    @State private var showSnoozeSheet = false
+    @State private var snoozeSheet: SnoozeSheetRequest?
     @State private var uploadSuccessCount = 0
     @State private var errorToastCount = 0
 
@@ -503,7 +503,7 @@ struct ContentView: View {
                             }
                             .allowsHitTesting(!(motionStatsLoad?.isLoading ?? false))
 
-                            Button(action: { showSnoozeSheet = true }) {
+                            Button(action: { snoozeSheet = SnoozeSheetRequest(wakeTime: Date().addingTimeInterval(3600)) }) {
                                 MapFloatingButton(isBusy: false) {
                                     Image(systemName: "moon.zzz.fill")
                                         .foregroundColor(.white)
@@ -530,9 +530,9 @@ struct ContentView: View {
                 Button("Load") { loadArea(area.rect, allowLarge: true) }
                 Button("Cancel", role: .cancel) {}
             }
-            .sheet(isPresented: $showSnoozeSheet) {
-                SnoozeSheet { minutes in
-                    showSnoozeSheet = false
+            .sheet(item: $snoozeSheet) { request in
+                SnoozeSheet(wakeTime: request.wakeTime) { minutes in
+                    snoozeSheet = nil
                     snooze(minutes: minutes)
                 }
             }
@@ -577,6 +577,12 @@ struct ContentView: View {
             }
             Button("Not now", role: .cancel) {}
         }
+        .onChange(of: pushManager.isAskingToSnoozeForNight, initial: true) { _, isAsking in
+            guard isAsking else { return }
+            pushManager.isAskingToSnoozeForNight = false
+            selectedTab = 0
+            snoozeSheet = SnoozeSheetRequest(wakeTime: HomeMonitor.nextWakeTime)
+        }
         .onChange(of: selectedTab) { _, tab in
             OrientationLock.apply(orientationMask(for: tab))
         }
@@ -601,11 +607,21 @@ struct ContentView: View {
     
 }
 
+private struct SnoozeSheetRequest: Identifiable {
+    let id = UUID()
+    let wakeTime: Date
+}
+
 private struct SnoozeSheet: View {
     @Environment(\.verticalSizeClass) private var verticalSizeClass
     let onConfirm: (_ minutes: Int) -> Void
 
-    @State private var wakeTime = Date().addingTimeInterval(3600)
+    @State private var wakeTime: Date
+
+    init(wakeTime: Date, onConfirm: @escaping (_ minutes: Int) -> Void) {
+        _wakeTime = State(initialValue: wakeTime)
+        self.onConfirm = onConfirm
+    }
 
     private var isLandscape: Bool { verticalSizeClass == .compact }
 

@@ -1,9 +1,12 @@
+import MapKit
 import SwiftUI
 
 struct SettingsView: View {
     @Bindable private var fileManager = ServerAPIManager.shared
     @Bindable private var locationManager = LocationManager.shared
     @State private var healthSync = HealthSyncManager.shared
+    @State private var homeMonitor = HomeMonitor.shared
+    @State private var isSettingHome = false
     @State private var alert: SettingsAlert?
     @State private var isTestingAPI = false
     @State private var apiTokenDraft = ""
@@ -29,6 +32,18 @@ struct SettingsView: View {
                         }
                     }
                     .pickerStyle(.menu)
+
+                    LabeledContent("Home") {
+                        if isSettingHome {
+                            ProgressView()
+                        } else {
+                            homeMenu
+                        }
+                    }
+
+                    if let home = homeMonitor.homeCoordinate {
+                        homeMap(home)
+                    }
                 }
 
                 Section("Map") {
@@ -133,6 +148,47 @@ struct SettingsView: View {
         } else {
             hasAPIToken = false
             alert = SettingsAlert(title: "API Token", message: "Couldn't save the token to the Keychain.")
+        }
+    }
+
+    private var homeMenu: some View {
+        Menu {
+            Button("Set current location as home", action: setHome)
+            if homeMonitor.homeCoordinate != nil {
+                Button("Unset", role: .destructive) {
+                    Task { await homeMonitor.unsetHome() }
+                }
+            }
+        } label: {
+            HStack(spacing: 4) {
+                Text(homeMonitor.homeCoordinate == nil ? "Unset" : "Home set")
+                Image(systemName: "chevron.up.chevron.down")
+                    .imageScale(.small)
+            }
+        }
+    }
+
+    private func homeMap(_ home: CLLocationCoordinate2D) -> some View {
+        let region = MKCoordinateRegion(center: home, latitudinalMeters: 500, longitudinalMeters: 500)
+        return Map(position: .constant(.region(region)), interactionModes: []) {
+            MapCircle(center: home, radius: HomeMonitor.radius)
+                .foregroundStyle(.blue.opacity(0.2))
+                .stroke(.blue, lineWidth: 1)
+            Marker("Home", systemImage: "house.fill", coordinate: home)
+        }
+        .frame(height: 180)
+        .listRowInsets(EdgeInsets())
+    }
+
+    private func setHome() {
+        isSettingHome = true
+
+        Task {
+            let isSet = await homeMonitor.setHomeToCurrentLocation()
+            isSettingHome = false
+            if !isSet {
+                alert = SettingsAlert(title: "Home", message: "Couldn't get an accurate location.")
+            }
         }
     }
 
