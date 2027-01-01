@@ -7,11 +7,14 @@ import HealthKit
 class HealthSyncManager {
     static let shared = HealthSyncManager()
     private static let logger = LoggerUtil(category: "HealthSyncManager")
+    private static let lastSyncKey = "lastHealthSync"
     private static let batchIndexKey = "healthSyncBatchIndex"
     private static let autoSyncIntervalSeconds: TimeInterval = 10 * 60
     private static let pageSize = 5_000
 
-    var lastSyncAt: Date?
+    private(set) var lastSyncAt = UserDefaults.standard.object(forKey: lastSyncKey) as? Date {
+        didSet { UserDefaults.standard.set(lastSyncAt, forKey: Self.lastSyncKey) }
+    }
 
     private let store = HKHealthStore()
     private var isSyncing = false

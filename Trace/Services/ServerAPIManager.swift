@@ -14,6 +14,12 @@ enum HealthUploadError: Error, LocalizedError {
     }
 }
 
+enum APITokenCheck {
+    case accepted
+    case rejected
+    case unreachable
+}
+
 struct HealthSummary: Decodable {
     let date: String
     let steps: Int?
@@ -634,6 +640,25 @@ class ServerAPIManager {
         Self.logger.info("Alerts snoozed for \(minutes)m")
         LiveActivityManager.shared.snoozedUntil = Date().addingTimeInterval(Double(minutes) * 60)
         await sendHeartbeat()
+    }
+
+    func checkAPIToken(_ token: String) async -> APITokenCheck {
+        guard let url = URL(string: motionStatsEndpoint) else { return .unreachable }
+        var request = URLRequest(url: url)
+        request.timeoutInterval = 10
+        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+
+        do {
+            let (_, response) = try await URLSession.shared.data(for: request)
+            switch (response as? HTTPURLResponse)?.statusCode {
+            case 200: return .accepted
+            case 401: return .rejected
+            default: return .unreachable
+            }
+        } catch {
+            Self.logger.warning("Token check failed: \(error.localizedDescription)")
+            return .unreachable
+        }
     }
 
     func sendPushToken(_ token: String) async throws {

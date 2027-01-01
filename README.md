@@ -12,7 +12,7 @@ You need Xcode with the iOS 26 SDK, a paid Apple Developer account (for push not
    ./scripts/deploy.sh
    ```
 3. Open Trace and allow location (Always), motion, health and notifications.
-4. In Settings, paste the server's `TRACE_API_TOKEN` as the API token and tap **Test Connection**.
+4. In Settings, copy the server's `TRACE_API_TOKEN` and tap **Paste** on the Token row. The token is saved only if the server accepts it; tap the row to check again.
 
 ## How it works
 
@@ -83,7 +83,7 @@ When heartbeats stop, Incognita's watchdog shows one push notification and silen
 If you dismiss the notification, the next update shows it again, without a sound. `TraceNotificationService` does this: iOS runs it for each silent update, even when Trace is dead. After the first day of downtime the server only updates hourly.
 
 - **Stationary alert:** five minutes after a trip ends, or after Trace launches, Trace silently shows "Stationary for…" and updates it every minute. It uses the same notification as the heartbeat alert, so only one shows at a time. It's hidden while alerts are snoozed or Trace is open. Swiping it away hides it until the next trip. Only recognised movement (walking, running, cycling, driving) counts as a trip, so picking up the phone doesn't reset it.
-- **Home prompt:** choose **Set current location as home** from the Home menu in Settings while you're there; **Unset** turns the prompt off. Arriving between 18:00 and 23:00 then asks "Home for the day?", at most once a day. Tapping it opens the snooze sheet with the wheel at 07:00. iOS keeps the 100 m area; Trace doesn't store your coordinates.
+- **Home prompt:** tap **Set here** on the Home row in Settings while you're there. The map's menu moves it or removes it; removing it turns the prompt off. Arriving between 18:00 and 23:00 then asks "Home for the day?", at most once a day. Tapping it opens the snooze sheet with the wheel at 07:00. iOS keeps the 100 m area; Trace doesn't store your coordinates.
 - **Snooze:** tap the heartbeat or stationary notification or the moon button on the Live map to open the snooze sheet. It has buttons for 1 hour, 2.5 hours and until 07:00 that snooze at once, and a wheel for any other time. The notification's own buttons snooze for 1 or 8 hours without opening Trace. After a force-quit, the notification's buttons also restart tracking, because iOS launches Trace to handle them. To keep Trace off, snooze from the map before quitting. The Lock Screen button shows a Zzz icon until the snooze ends.
 - **Push host:** Trace is development-signed, so Incognita uses Apple's sandbox push host. A TestFlight build needs the production host and `aps-environment` set to `production`.
 
