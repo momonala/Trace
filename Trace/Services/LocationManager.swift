@@ -51,6 +51,8 @@ class LocationManager: NSObject {
     var currentLocation: CLLocation?
     var currentMotionType = MotionType.stationary
     var isTracking: Bool { trackingState.usesContinuousGPS }
+    /// When the last trip ended, or when Trace launched if there hasn't been one. Nil during a trip.
+    private(set) var stationarySince: Date? = Date()
     var error: Error?
     var todayPath: [[CLLocationCoordinate2D]] = []
     private var lastTodayPathLoad: Date?
@@ -70,12 +72,11 @@ class LocationManager: NSObject {
         didSet {
             guard oldValue.usesContinuousGPS != trackingState.usesContinuousGPS else { return }
             applyGPSMode()
-            if !isTracking { scheduleStationaryPromptAfterTrip() }
+            if !isTracking { stationarySince = stationarySince ?? Date() }
             Task { await LiveActivityManager.shared.update() }
         }
     }
     private var pendingTransition: Task<Void, Never>?
-    private var hasTravelledSincePrompt = false
 
     private override init() {
         let savedAccuracy = UserDefaults.standard.double(forKey: "minimumAccuracy")
@@ -263,14 +264,7 @@ class LocationManager: NSObject {
 
     private func recordTravel() {
         guard isTracking, currentMotionType.isTravelling else { return }
-        hasTravelledSincePrompt = true
-        PushManager.shared.cancelStationaryPrompt()
-    }
-
-    private func scheduleStationaryPromptAfterTrip() {
-        guard hasTravelledSincePrompt else { return }
-        hasTravelledSincePrompt = false
-        Task { await PushManager.shared.scheduleStationaryPrompt() }
+        stationarySince = nil
     }
 
     private func applyGPSMode() {

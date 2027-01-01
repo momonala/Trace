@@ -17,7 +17,7 @@ final class HomeMonitor {
 
     private(set) var homeCoordinate: CLLocationCoordinate2D?
     /// Kept apart from the monitor's record, which may already show an arrival before its event is delivered.
-    private(set) var isAtHome = UserDefaults.standard.bool(forKey: isAtHomeKey) {
+    private var isAtHome = UserDefaults.standard.bool(forKey: isAtHomeKey) {
         didSet { UserDefaults.standard.set(isAtHome, forKey: Self.isAtHomeKey) }
     }
     /// iOS persists the monitored area, so the coordinates are never stored by the app.
@@ -42,7 +42,7 @@ final class HomeMonitor {
         return true
     }
 
-    func hasPrompted(on date: Date) -> Bool {
+    private func hasPrompted(on date: Date) -> Bool {
         guard let lastPrompt = UserDefaults.standard.object(forKey: Self.lastPromptKey) as? Date else { return false }
         return Calendar.current.isDate(lastPrompt, inSameDayAs: date)
     }

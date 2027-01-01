@@ -568,20 +568,11 @@ struct ContentView: View {
             Task { await PushManager.shared.requestPermission() }
             Task { await locationManager.loadTodayPath() }
         }
-        .alert("Snooze alerts?", isPresented: $pushManager.isAskingToSnooze) {
-            ForEach(PushManager.snoozeHours, id: \.self) { hours in
-                Button("Snooze \(hours) h") {
-                    selectedTab = 0
-                    snooze(minutes: hours * 60)
-                }
-            }
-            Button("Not now", role: .cancel) {}
-        }
-        .onChange(of: pushManager.isAskingToSnoozeForNight, initial: true) { _, isAsking in
-            guard isAsking else { return }
-            pushManager.isAskingToSnoozeForNight = false
+        .onChange(of: pushManager.requestedWakeTime, initial: true) { _, wakeTime in
+            guard let wakeTime else { return }
+            pushManager.requestedWakeTime = nil
             selectedTab = 0
-            snoozeSheet = SnoozeSheetRequest(wakeTime: HomeMonitor.nextWakeTime)
+            snoozeSheet = SnoozeSheetRequest(wakeTime: wakeTime)
         }
         .onChange(of: selectedTab) { _, tab in
             OrientationLock.apply(orientationMask(for: tab))
@@ -652,28 +643,71 @@ private struct SnoozeSheet: View {
         }
     }
 
+    private var presets: some View {
+        HStack(spacing: 10) {
+            presetButton("1 hour") { 60 }
+            presetButton("2.5 hours") { 150 }
+            presetButton("Until \(HomeMonitor.nextWakeTime.formatted(date: .omitted, time: .shortened))") {
+                Int((HomeMonitor.nextWakeTime.timeIntervalSinceNow / 60).rounded(.up))
+            }
+        }
+    }
+
+    private func presetButton(_ title: String, minutes: @escaping () -> Int) -> some View {
+        Button(action: { onConfirm(minutes()) }) { pillLabel(title) }
+            .buttonStyle(.glass)
+            .accessibilityLabel("Snooze \(title)")
+    }
+
+    private func pillLabel(_ title: String) -> some View {
+        Text(title)
+            .font(.headline)
+            .monospacedDigit()
+            .lineLimit(1)
+            .minimumScaleFactor(0.8)
+            .frame(maxWidth: .infinity)
+            .frame(height: 40)
+    }
+
+    private var wheel: some View {
+        DatePicker("Wake time", selection: $wakeTime, displayedComponents: .hourAndMinute)
+            .datePickerStyle(.wheel)
+            .labelsHidden()
+            .frame(maxWidth: .infinity)
+            .frame(height: 216)
+            .clipped()
+    }
+
+    private var confirmButton: some View {
+        Button(action: { onConfirm(minutesUntilWakeTime()) }) {
+            pillLabel("Snooze until \(wakeTimeLabel) (\(durationLabel))")
+        }
+        .buttonStyle(.glassProminent)
+    }
+
     var body: some View {
         VStack(spacing: 12) {
-            DatePicker("Wake time", selection: $wakeTime, displayedComponents: .hourAndMinute)
-                .datePickerStyle(.wheel)
-                .labelsHidden()
-                .frame(maxWidth: .infinity)
-                .frame(height: isLandscape ? 100 : 130)
-                .clipped()
+            Text("Snooze alerts?")
+                .font(.title2.bold())
 
-            Button(action: { onConfirm(minutesUntilWakeTime()) }) {
-                Text("Snooze until \(wakeTimeLabel) (\(durationLabel))")
-                    .font(.headline)
-                    .monospacedDigit()
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 12)
+            if isLandscape {
+                HStack(spacing: 16) {
+                    VStack(spacing: 12) {
+                        presets
+                        confirmButton
+                    }
+                    wheel
+                }
+            } else {
+                presets
+                wheel
+                confirmButton
             }
-            .buttonStyle(.borderedProminent)
-            .padding(.horizontal)
         }
-        .padding(.top, 16)
+        .padding(.horizontal)
+        .padding(.top, 24)
         .padding(.bottom, 20)
-        .presentationDetents([.height(isLandscape ? 185 : 220)])
+        .presentationDetents([.height(isLandscape ? 320 : 450)])
     }
 }
 

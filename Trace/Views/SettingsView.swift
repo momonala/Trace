@@ -18,6 +18,8 @@ struct SettingsView: View {
     private let lookbackOptions = [0.0, 1.0, 2.0, 3.0, 7.0, 14.0, 30.0, 60.0, 90.0, 180.0, 365.0]
     private let motionDurationOptions = [0.0, 1.0, 2.0, 3.0, 5.0, 10.0, 20.0, 30.0, 45.0, 60.0]
 
+    private let appVersion = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as! String
+
     var body: some View {
         NavigationStack {
             Form {
@@ -115,6 +117,10 @@ struct SettingsView: View {
                         }
                     }
                     .disabled(isTestingAPI)
+                }
+
+                Section {
+                    LabeledContent("Version", value: appVersion)
                 }
             }
             .navigationTitle("Settings")

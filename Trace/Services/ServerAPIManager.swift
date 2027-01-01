@@ -213,10 +213,14 @@ class ServerAPIManager {
 
     private func sendHeartbeat() async {
         await LiveActivityManager.shared.update()
+        let isDelivered = await postHeartbeat()
+        await PushManager.shared.updateStatusAlert(isHeartbeatDelivered: isDelivered)
+    }
 
+    private func postHeartbeat() async -> Bool {
         guard let url = URL(string: heartbeatEndpoint) else {
             Self.logger.error("Invalid heartbeat URL")
-            return
+            return false
         }
 
         var request = APITokenStore.authorizedRequest(url)
@@ -227,16 +231,17 @@ class ServerAPIManager {
 
             guard let httpResponse = response as? HTTPURLResponse else {
                 Self.logger.error("Invalid heartbeat response")
-                return
+                return false
             }
 
-            if (200...299).contains(httpResponse.statusCode) {
-                PushManager.shared.clearHeartbeatLostAlert()
-            } else {
+            guard (200...299).contains(httpResponse.statusCode) else {
                 Self.logger.warning("Heartbeat failed with status: \(httpResponse.statusCode)")
+                return false
             }
+            return true
         } catch {
             Self.logger.error("Heartbeat error: \(error.localizedDescription)")
+            return false
         }
     }
 
@@ -628,7 +633,6 @@ class ServerAPIManager {
         try await postJSON(["minutes": minutes], to: snoozeEndpoint, action: "Snooze")
         Self.logger.info("Alerts snoozed for \(minutes)m")
         LiveActivityManager.shared.snoozedUntil = Date().addingTimeInterval(Double(minutes) * 60)
-        PushManager.shared.cancelStationaryPrompt()
         await sendHeartbeat()
     }
 
