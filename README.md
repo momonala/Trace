@@ -7,12 +7,13 @@ Trace is a personal iOS app that records GPS all day without draining the batter
 You need Xcode with the iOS 26 SDK, a paid Apple Developer account (for push notifications), and a running Incognita server.
 
 1. Set `baseURL` in `Trace/Services/ServerAPIManager.swift` to your server.
-2. Build and install on the iPhone. The script calls `ios-deploy` from the separate iOS-App-Deploy project; without it, open `Trace.xcodeproj` and run the `Trace` scheme.
+2. Build and install on the iPhone. The script runs `ios-deploy run trace`, from the separate iOS-App-Deploy project; without it, open `Trace.xcodeproj` and run the `Trace` scheme.
    ```bash
    ./scripts/deploy.sh
    ```
 3. Open Trace and allow location (Always), motion, health and notifications.
 4. In Settings, copy the server's `TRACE_API_TOKEN` and tap **Paste** on the Token row. The token is saved only if the server accepts it; tap the row to check again.
+5. In Settings, turn on **Auto-Upload Files**. It's off after a fresh install, and until then GPS points only upload when you tap the upload button on the Live map.
 
 ## How it works
 
